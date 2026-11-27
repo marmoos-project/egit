@@ -166,16 +166,23 @@ the foreground (or a foreground service). See Phase 4.
 
 ### Phase 2: iOS (SecureTransport)
 
-- [ ] `git2_features.h`: `GIT_HTTPS` + `GIT_SECURE_TRANSPORT` under
-      `__APPLE__`.
-- [ ] `ios: %{frameworks: ["Security"]}` in the manifest. `-lz` is already
-      linked by the iOS build.
-- [ ] mbedTLS stays in the shared source list; nothing references it on iOS, so
-      its objects are not pulled from the archive. If the validator accepts
-      the same module twice, split into `platform: :android` / `platform: :ios`
-      entries instead.
-- [ ] `set_ssl_cert_locations/2` is not called on iOS.
-- [ ] Simulator and device: same HTTPS clone checks as Phase 1.
+- [X] `git2_features.h`: `GIT_HTTPS` + `GIT_SECURE_TRANSPORT` under
+      `__APPLE__`, with Darwin's `GIT_USE_STAT_MTIMESPEC` and
+      `GIT_RAND_GETLOADAVG` (CMake looks for `getentropy` in `unistd.h`, where
+      Darwin does not declare it).
+- [X] `ios: %{frameworks: ["Security", "CoreFoundation"]}` in the manifest.
+      `-lz` is already linked by the iOS build.
+- [X] One NIF entry for both platforms (no `platform:`); only
+      `GIT_DEFAULT_CERT_LOCATION` is Android's (`cflags_android`). mbedTLS
+      stays in the shared source list; nothing references it on iOS, so its
+      objects are not pulled from the archive.
+- [X] `set_ssl_cert_locations/2` is not called on iOS: `Egit.Application`
+      calls it only when the APEX directory exists, and the host must not
+      either (marmoos_app's `App.configure_git_tls/0` is Android only).
+- [X] Re-signed, same key.
+- [ ] Simulator and device: same HTTPS clone checks as Phase 1. Nothing here
+      has been compiled for iOS yet: the first build is marmoos_app's
+      simulator job (its task 15.11).
 
 ### Phase 3: maintainable build
 
