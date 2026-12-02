@@ -42,7 +42,7 @@ git:reflog(Repo, "main")
 -export([init/1, init/2, clone/2, clone/3, open/1, fetch/1, fetch/2, fetch/3,
          pull/1, pull/2, pull/3, push/1, push/2, push/3, push/4, commit_lookup/3]).
 -export([cat_file/2, cat_file/3, checkout/2, checkout/3]).
--export([add_all/1, add/2, add/3, commit/2,
+-export([add_all/1, add/2, add/3, commit/2, commit/3,
          rev_parse/2, rev_parse/3, rev_list/3]).
 -export([config_get/2, config_set/3]).
 -export([set_ssl_cert_locations/2]).
@@ -53,12 +53,13 @@ git:reflog(Repo, "main")
          remote_delete/2, remote_set_url/3, remote_set_url/4]).
 -export([tag_create/2, tag_create/3, tag_create/4, tag_delete/2]).
 -export([list_tags/1, list_tags/2]).
--export([status/1, status/2, reset/2]).
+-export([status/1, status/2, reset/2, reset/3]).
 -export([blame/2, blame/3, describe/2, describe/3]).
 -export([cherry_pick/2, reflog/2, remove/2, move/3, index_add_gitlink/3]).
 -export([diff/3, diff/4, merge/2, revert/2]).
 -export([rebase_init/2, rebase_next/1, rebase_finish/1, rebase_abort/1]).
 -export([stash_save/2, stash_list/1, stash_apply/2, stash_pop/2, stash_drop/2]).
+-export([pack_build/4, pack_index/2, ref_set/4, ref_delete/2]).
 
 -on_load(on_load/0).
 
@@ -78,6 +79,19 @@ git:reflog(Repo, "main")
   header      |
   tree_id.
 -type commit_opts()     :: [commit_opt()].
+
+-doc """
+A commit's author or committer: a name and an email, and optionally the time,
+in seconds since the epoch (now when absent), and its offset from UTC in
+seconds, a whole number of minutes (0 when absent). `commit_lookup/3` returns
+the `time` and `time_offset` to pass back.
+""".
+-type signature()       :: {Name :: binary()|string(), Email :: binary()|string()} |
+                           {Name :: binary()|string(), Email :: binary()|string(),
+                            Time :: integer()} |
+                           {Name :: binary()|string(), Email :: binary()|string(),
+                            Time :: integer(), OffsetSeconds :: integer()}.
+-type commit_sign_opt() :: {author, signature()} | {committer, signature()}.
 -type cat_file_opt()    :: type | size | {abbrev, pos_integer()}.
 -type cat_file_opts()   :: [cat_file_opt()].
 -type checkout_opt()    :: force | verbose | perf.
@@ -182,6 +196,7 @@ Status function options
 -export_type([repository/0, commit_opts/0, cat_file_opt/0, checkout_opts/0, checkout_stats/0]).
 -export_type([rev_parse_opts/0, rev_list_opts/0, tag_opts/0, status_opts/0]).
 -export_type([list_index_opts/0, list_index_entry/0, push_rejection/0]).
+-export_type([signature/0]).
 
 -define(LIBNAME, ?MODULE).
 -define(NOT_LOADED_ERROR,
@@ -473,6 +488,27 @@ Returns {ok, OID} where OID is the new commit hash, or
         {ok, OID::binary()|nil} | {error, binary()|atom()}.
 commit(_Repo, Comment) ->
   commit_nif(_Repo, to_bin(Comment)).
+
+-doc """
+Commit staged changes, as `commit/2`, with the given author and committer.
+
+Opts is a list of:
+
+- `{author, Signature}` - the commit's author
+- `{committer, Signature}` - the commit's committer
+
+Either one defaults to the repository's signature (`user.name`, `user.email`)
+at the current time. To keep another writer's commit as its own, pass its
+author, with its `time` and `time_offset` from `commit_lookup/3`.
+
+After a `cherry_pick/2`, the commit also ends the cherry-pick, so that the
+next one is not refused, including when there was nothing to commit
+(`{ok, nil}`). `commit/2` does the same.
+""".
+-spec commit(repository(), binary()|string(), [commit_sign_opt()]) ->
+        {ok, OID::binary()|nil} | {error, binary()|atom()}.
+commit(Repo, Comment, Opts) when is_list(Opts) ->
+  commit_nif(Repo, to_bin(Comment), [{K, sign_to_bin(Sig)} || {K, Sig} <- Opts]).
 
 -doc """
 Reverse parse a reference.
@@ -866,6 +902,59 @@ cherry_pick(Repo, CommitOID) when is_reference(Repo) ->
   cherry_pick_nif(Repo, to_bin(CommitOID)).
 
 -doc """
+Write a pack of the objects reachable from the `Wants` commits and not from the
+`Haves` ones to the file `Path`, as `git pack-objects --revs` does.
+
+`Wants` and `Haves` are full hex commit ids. Every want must be in the
+repository; a have it does not hold is skipped, as a receiver may hold commits
+this repository never saw. The pack is self-contained (not thin): its receiver
+indexes it with `pack_index/2`.
+
+Returns `{ok, #{objects => N}}`, N the number of objects in the pack.
+""".
+-spec pack_build(repository(), [binary()|string()], [binary()|string()], binary()|string()) ->
+        {ok, #{objects := non_neg_integer()}} | {error, binary()}.
+pack_build(Repo, Wants, Haves, Path) when is_reference(Repo), is_list(Wants), is_list(Haves) ->
+  pack_build_nif(Repo, [to_bin(W) || W <- Wants], [to_bin(H) || H <- Haves], to_bin(Path)).
+
+-doc """
+Index the pack file at `Path` into the repository: the pack and its `.idx` are
+written to its `objects/pack`, after which its objects resolve. The file at
+`Path` is left as it is. No ref is changed: see `ref_set/4`.
+
+Returns `{ok, #{objects => N, received => M}}`: the objects indexed and those
+read from the pack. A corrupt or truncated pack is `{error, Reason}`, and
+leaves nothing in `objects/pack`.
+""".
+-spec pack_index(repository(), binary()|string()) ->
+        {ok, #{objects := non_neg_integer(), received := non_neg_integer()}} |
+        {error, binary()}.
+pack_index(Repo, Path) when is_reference(Repo) ->
+  pack_index_nif(Repo, to_bin(Path)).
+
+-doc """
+Point the reference `Ref`, a full name such as
+`refs/remotes/peer/<writer>/main`, at the object `OID`, a full hex id, as
+`git update-ref` does. Neither HEAD, the index nor the working tree is touched,
+even when `Ref` is the current branch.
+
+Without `Force`, an existing `Ref` is an error. The object must be in the
+repository.
+""".
+-spec ref_set(repository(), binary()|string(), binary()|string(), boolean()) ->
+        ok | {error, binary()}.
+ref_set(Repo, Ref, OID, Force) when is_reference(Repo), is_boolean(Force) ->
+  ref_set_nif(Repo, to_bin(Ref), to_bin(OID), Force).
+
+-doc """
+Delete the reference `Ref`, a full name, as `git update-ref -d` does, without
+touching HEAD, the index or the working tree. A missing `Ref` is an error.
+""".
+-spec ref_delete(repository(), binary()|string()) -> ok | {error, binary()}.
+ref_delete(Repo, Ref) when is_reference(Repo) ->
+  ref_delete_nif(Repo, to_bin(Ref)).
+
+-doc """
 Show reference logs.
 Returns a list of {OID, Message, Author, Time} tuples.
 """.
@@ -1018,6 +1107,9 @@ to_bin(B) when is_list(B)   -> list_to_binary(B).
 nil_or_bin(nil) -> nil;
 nil_or_bin(B)   -> to_bin(B).
 
+sign_to_bin(Sig) when is_tuple(Sig), tuple_size(Sig) >= 2 ->
+  setelement(2, setelement(1, Sig, to_bin(element(1, Sig))), to_bin(element(2, Sig))).
+
 init_nif(Path, Opts) when is_binary(Path), is_list(Opts) ->
   ?NOT_LOADED_ERROR.
 
@@ -1059,6 +1151,23 @@ checkout_nif(Repo, Revision, Opts) when is_reference(Repo), is_binary(Revision),
   ?NOT_LOADED_ERROR.
 
 commit_nif(Repo, Comment) when is_reference(Repo), is_binary(Comment) ->
+  ?NOT_LOADED_ERROR.
+
+commit_nif(Repo, Comment, Opts) when is_reference(Repo), is_binary(Comment), is_list(Opts) ->
+  ?NOT_LOADED_ERROR.
+
+pack_build_nif(Repo, Wants, Haves, Path)
+    when is_reference(Repo), is_list(Wants), is_list(Haves), is_binary(Path) ->
+  ?NOT_LOADED_ERROR.
+
+pack_index_nif(Repo, Path) when is_reference(Repo), is_binary(Path) ->
+  ?NOT_LOADED_ERROR.
+
+ref_set_nif(Repo, Ref, OID, Force)
+    when is_reference(Repo), is_binary(Ref), is_binary(OID), is_boolean(Force) ->
+  ?NOT_LOADED_ERROR.
+
+ref_delete_nif(Repo, Ref) when is_reference(Repo), is_binary(Ref) ->
   ?NOT_LOADED_ERROR.
 
 commit_lookup_nif(Repo, OID, Opts) when is_reference(Repo), is_binary(OID), is_list(Opts) ->

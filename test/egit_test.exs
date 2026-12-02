@@ -116,6 +116,213 @@ defmodule EgitTest do
     end
   end
 
+  describe "packs, refs and commits without a git server" do
+    @describetag :nif
+
+    # A writer and a holder, each with its own clone of a common origin: the
+    # writer's commits reach the holder only as a pack.
+    setup %{tmp_dir: dir} do
+      {:ok, origin} = Egit.init(Path.join(dir, "origin"))
+      configure(origin)
+      base = commit_file(origin, "a.txt", "a\n")
+      url = "file://" <> Path.join(dir, "origin")
+
+      [writer, holder] =
+        for {name, who} <- [{"writer", "Writer"}, {"holder", "Holder"}] do
+          {:ok, repo} = Egit.clone(url, Path.join(dir, name))
+          assert_receive {:egit, ^repo, {:clone, :ok}}, 10_000
+          {:ok, :ok} = Egit.run(repo, :config_set, ["user.name", who])
+          {:ok, :ok} = Egit.run(repo, :config_set, ["user.email", "#{name}@example.invalid"])
+          repo
+        end
+
+      %{writer: writer, holder: holder, base: base, pack: Path.join(dir, "sent.pack")}
+    end
+
+    defp pack_dir(repo), do: Path.join([Egit.workdir(repo), ".git", "objects", "pack"])
+
+    # The writer's commits from `base` to `want`, indexed into the holder.
+    defp send(writer, holder, want, base, pack) do
+      assert {:ok, {:ok, %{objects: n}}} =
+               Egit.run(writer, :pack_build, [[want], [base], pack])
+
+      assert {:ok, {:ok, %{objects: ^n, received: ^n}}} =
+               Egit.run(holder, :pack_index, [pack])
+
+      n
+    end
+
+    defp author(repo, sha) do
+      {:ok, %{author: author, time: time}} =
+        Egit.run(repo, :commit_lookup, [sha, [:author, :time]])
+
+      {author, time}
+    end
+
+    test "a pack built by the writer is indexed by the holder, which then resolves it",
+         %{writer: writer, holder: holder, base: base, pack: pack} do
+      commit_file(writer, "b.txt", "b\n")
+      sha = commit_file(writer, "c.txt", "c\n")
+
+      assert {:ok, {:error, _}} = Egit.run(holder, :rev_parse, [sha <> "^{commit}"])
+
+      # Two commits, their two trees and the two new blobs.
+      before = File.ls!(pack_dir(holder))
+      assert send(writer, holder, sha, base, pack) == 6
+      assert [_, _] = File.ls!(pack_dir(holder)) -- before
+      assert {:ok, {:ok, ^sha}} = Egit.run(holder, :rev_parse, [sha <> "^{commit}"])
+      assert {:ok, %{data: "c\n"}} = Egit.run(holder, :cat_file, [sha <> ":c.txt"])
+    end
+
+    test "a have the writer never saw is skipped", %{writer: writer, holder: holder, pack: pack} do
+      sha = commit_file(writer, "b.txt", "b\n")
+      unknown = commit_file(holder, "h.txt", "h\n")
+      {:ok, {:ok, base}} = Egit.run(writer, :rev_parse, ["HEAD~1"])
+
+      assert {:ok, {:ok, %{objects: 3}}} =
+               Egit.run(writer, :pack_build, [[sha], [base, unknown], pack])
+    end
+
+    test "a truncated or corrupt pack is an error and leaves nothing behind",
+         %{writer: writer, holder: holder, base: base, pack: pack} do
+      sha = commit_file(writer, "b.txt", "b\n")
+      {:ok, {:ok, _}} = Egit.run(writer, :pack_build, [[sha], [base], pack])
+      bytes = File.read!(pack)
+      before = File.ls!(pack_dir(holder))
+
+      for broken <- [
+            binary_part(bytes, 0, div(byte_size(bytes), 2)),
+            binary_part(bytes, 0, 12) <> :binary.copy(<<0xFF>>, byte_size(bytes) - 12),
+            "not a pack"
+          ] do
+        File.write!(pack, broken)
+        assert {:ok, {:error, _}} = Egit.run(holder, :pack_index, [pack])
+        assert File.ls!(pack_dir(holder)) == before
+      end
+
+      assert {:ok, {:error, _}} = Egit.run(holder, :pack_index, [pack <> ".missing"])
+    end
+
+    test "a ref is set and deleted without a checkout",
+         %{writer: writer, holder: holder, base: base, pack: pack} do
+      sha = commit_file(writer, "b.txt", "b\n")
+      send(writer, holder, sha, base, pack)
+      ref = "refs/remotes/peer/writer/main"
+
+      assert {:ok, :ok} = Egit.run(holder, :ref_set, [ref, sha, false])
+      assert {:ok, {:ok, ^sha}} = Egit.run(holder, :rev_parse, [ref])
+      assert {:ok, {:ok, ^base}} = Egit.run(holder, :rev_parse, ["HEAD"])
+      assert {:ok, %{}} == Egit.status(holder)
+      refute File.exists?(Path.join(Egit.workdir(holder), "b.txt"))
+
+      # An existing ref moves only when forced.
+      assert {:ok, {:error, _}} = Egit.run(holder, :ref_set, [ref, base, false])
+      assert {:ok, :ok} = Egit.run(holder, :ref_set, [ref, base, true])
+      assert {:ok, {:ok, ^base}} = Egit.run(holder, :rev_parse, [ref])
+
+      assert {:ok, :ok} = Egit.run(holder, :ref_delete, [ref])
+      assert {:ok, {:error, _}} = Egit.run(holder, :rev_parse, [ref])
+      assert {:ok, {:error, _}} = Egit.run(holder, :ref_delete, [ref])
+
+      # An object the repository does not hold, or a malformed id.
+      missing = String.duplicate("1", 40)
+      assert {:ok, {:error, _}} = Egit.run(holder, :ref_set, [ref, missing, false])
+      assert {:ok, {:error, "Invalid object id abc"}} = Egit.run(holder, :ref_set, [ref, "abc", false])
+    end
+
+    test "cherry-picks committed with the writer as author, the holder as committer",
+         %{writer: writer, holder: holder, base: base, pack: pack} do
+      first = commit_file(writer, "b.txt", "b\n")
+      second = commit_file(writer, "c.txt", "c\n")
+      send(writer, holder, second, base, pack)
+
+      for sha <- [first, second] do
+        {{name, email}, time} = author(writer, sha)
+        {:ok, %{time_offset: offset}} = Egit.run(writer, :commit_lookup, [sha, [:time_offset]])
+
+        assert {:ok, :ok} = Egit.run(holder, :cherry_pick, [sha])
+
+        assert {:ok, {:ok, new}} =
+                 Egit.run(holder, :commit, ["integrate", [author: {name, email, time, offset}]])
+
+        assert new != sha
+
+        assert {:ok, %{author: {"Writer", "writer@example.invalid"}, time: ^time}} =
+                 Egit.run(holder, :commit_lookup, [new, [:author, :time]])
+
+        assert {:ok, %{committer: {"Holder", "holder@example.invalid"}}} =
+                 Egit.run(holder, :commit_lookup, [new, [:committer]])
+      end
+
+      assert {:ok, %{data: "c\n"}} = Egit.run(holder, :cat_file, ["HEAD:c.txt"])
+      assert {:ok, %{}} == Egit.status(holder)
+      refute File.exists?(Path.join([Egit.workdir(holder), ".git", "CHERRY_PICK_HEAD"]))
+    end
+
+    test "commit/3 takes both signatures, and rejects a malformed one", %{holder: holder} do
+      File.write!(Path.join(Egit.workdir(holder), "d.txt"), "d\n")
+      {:ok, _} = Egit.add(holder, "d.txt")
+
+      for bad <- [[author: {"x"}], [author: {"x", "y", :now}], [author: {"x", "y", 0, 30}], [other: {"x", "y"}]] do
+        assert {:error, _} = Egit.run(holder, :commit, ["d", bad])
+      end
+
+      assert {:ok, {:ok, sha}} =
+               Egit.run(holder, :commit, [
+                 "d",
+                 [author: {~c"A", "a@x.invalid", 1_700_000_000}, committer: {"C", "c@x.invalid"}]
+               ])
+
+      assert {:ok, %{author: {"A", "a@x.invalid"}, committer: {"C", "c@x.invalid"}, time: t}} =
+               Egit.run(holder, :commit_lookup, [sha, [:author, :committer, :time]])
+
+      # time is the committer's: now, not the author's.
+      assert t > 1_700_000_000
+    end
+
+    test "a cherry-pick conflict lists its paths",
+         %{writer: writer, holder: holder, base: base, pack: pack} do
+      commit_file(holder, "a.txt", "holder\n")
+      sha = commit_file(writer, "a.txt", "writer\n")
+      send(writer, holder, sha, base, pack)
+
+      assert {:ok, {:conflict, ["a.txt"]}} = Egit.run(holder, :cherry_pick, [sha])
+    end
+  end
+
+  describe "forced push" do
+    @describetag :nif
+
+    test "a rewritten branch is pushed to a bare repository with a + refspec",
+         %{tmp_dir: dir} do
+      bare = Path.join(dir, "bare.git")
+      {:ok, origin} = Egit.init(bare, [:bare])
+      Egit.close(origin)
+
+      {:ok, repo} = Egit.init(Path.join(dir, "work"))
+      configure(repo)
+      first = commit_file(repo, "a.txt", "a\n")
+      commit_file(repo, "b.txt", "b\n")
+      {:ok, :ok} = Egit.run(repo, :remote_add, ["origin", bare])
+
+      :ok = Egit.push(repo, "origin", ["refs/heads/master:refs/heads/x"])
+      assert_receive {:egit, ^repo, {:push, :ok}}, 10_000
+
+      # Rewrite: drop the last commit, commit something else.
+      {:ok, :ok} = Egit.run(repo, :reset, [:hard, first])
+      rewritten = commit_file(repo, "c.txt", "c\n")
+
+      :ok = Egit.push(repo, "origin", ["refs/heads/master:refs/heads/x"])
+      assert_receive {:egit, ^repo, {:push, {:error, _}}}, 10_000
+
+      :ok = Egit.push(repo, "origin", ["+refs/heads/master:refs/heads/x"])
+      assert_receive {:egit, ^repo, {:push, :ok}}, 10_000
+
+      {:ok, bare_repo} = Egit.open(bare)
+      assert {:ok, {:ok, ^rewritten}} = Egit.run(bare_repo, :rev_parse, ["refs/heads/x"])
+    end
+  end
+
   describe "network operations" do
     @describetag :nif
 
