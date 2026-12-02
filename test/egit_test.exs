@@ -316,6 +316,28 @@ defmodule EgitTest do
       assert {:ok, %{}} == Egit.status(holder)
     end
 
+    test "a linked worktree checks out another branch", %{holder: holder, base: base, tmp_dir: dir} do
+      {:ok, :ok} = Egit.run(holder, :branch_create, ["writer/a", []])
+      path = Path.join(dir, "holder-writer")
+
+      assert {:ok, :ok} = Egit.run(holder, :worktree_add, ["writer-a", path, "writer/a"])
+      assert File.read!(Path.join(path, ".git")) =~ "gitdir: "
+      assert File.read!(Path.join(path, "a.txt")) == "a\n"
+
+      {:ok, worktree} = Egit.open(path)
+      File.write!(Path.join(path, "w.txt"), "w\n")
+      {:ok, _} = Egit.add(worktree, "w.txt")
+      assert {:ok, {:ok, sha}} = Egit.run(worktree, :commit, ["on the writer branch"])
+
+      assert {:ok, {:ok, ^sha}} = Egit.run(holder, :rev_parse, ["refs/heads/writer/a"])
+      assert {:ok, {:ok, ^base}} = Egit.run(holder, :rev_parse, ["HEAD"])
+      refute File.exists?(Path.join(Egit.workdir(holder), "w.txt"))
+
+      # A branch checked out elsewhere, or a missing one, cannot be added.
+      assert {:ok, {:error, _}} = Egit.run(holder, :worktree_add, ["again", path <> "2", "writer/a"])
+      assert {:ok, {:error, _}} = Egit.run(holder, :worktree_add, ["none", path <> "3", "nope"])
+    end
+
     test "a config key is deleted", %{holder: holder} do
       key = "gitstore.consensus.holder"
       assert {:ok, {:error, :not_found}} = Egit.run(holder, :config_delete, [key])
