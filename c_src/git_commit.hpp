@@ -85,8 +85,11 @@ static void cleanup_cherry_pick(git_repository* repo)
 }
 
 // Author and committer default to the repository's signature when null.
+// Nothing staged is {ok, nil}, unless allow_empty: then a commit with HEAD's
+// tree.
 ERL_NIF_TERM lg2_commit(ErlNifEnv* env, git_repository* repo, std::string const& comment,
-                        git_signature const* author = nullptr, git_signature const* committer = nullptr)
+                        git_signature const* author = nullptr, git_signature const* committer = nullptr,
+                        bool allow_empty = false)
 {
   SmartPtr<git_object> parent(git_object_free);
   SmartPtr<git_commit> parent_commit(git_commit_free);
@@ -114,7 +117,7 @@ ERL_NIF_TERM lg2_commit(ErlNifEnv* env, git_repository* repo, std::string const&
   if (git_tree_lookup(&tree, repo, &tree_oid) != GIT_OK) [[unlikely]]
     return make_git_error(env, "Error looking up tree");
 
-  if (!has_changes(repo, index)) {
+  if (!allow_empty && !has_changes(repo, index)) {
     cleanup_cherry_pick(repo);
     return enif_make_tuple2(env, ATOM_OK, ATOM_NIL);
   }

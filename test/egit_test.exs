@@ -280,6 +280,33 @@ defmodule EgitTest do
       assert t > 1_700_000_000
     end
 
+    test "allow_empty commits HEAD's tree with only a message", %{holder: holder, base: base} do
+      assert {:ok, {:ok, nil}} = Egit.run(holder, :commit, ["nothing", []])
+      assert {:ok, {:ok, nil}} = Egit.run(holder, :commit, ["nothing", [allow_empty: false]])
+      assert {:error, _} = Egit.run(holder, :commit, ["bad", [allow_empty: :yes]])
+
+      assert {:ok, {:ok, sha}} =
+               Egit.run(holder, :commit, ["token to b\n\nGitStore-Token: b\n", [allow_empty: true]])
+
+      assert {:ok, {:ok, ^sha}} = Egit.run(holder, :rev_parse, ["HEAD"])
+      assert {:ok, {:ok, ^base}} = Egit.run(holder, :rev_parse, ["HEAD~1"])
+      {:ok, {:ok, tree}} = Egit.run(holder, :rev_parse, ["HEAD^{tree}"])
+      assert {:ok, {:ok, ^tree}} = Egit.run(holder, :rev_parse, ["HEAD~1^{tree}"])
+
+      assert {:ok, %{message: "token to b\n\nGitStore-Token: b\n"}} =
+               Egit.run(holder, :commit_lookup, [sha, [:message]])
+    end
+
+    test "a config key is deleted", %{holder: holder} do
+      key = "gitstore.consensus.holder"
+      assert {:ok, {:error, :not_found}} = Egit.run(holder, :config_delete, [key])
+      assert {:ok, :ok} = Egit.run(holder, :config_set, [key, "device-a"])
+      assert {:ok, {:ok, "device-a"}} = Egit.run(holder, :config_get, [key])
+      assert {:ok, :ok} = Egit.run(holder, :config_delete, [key])
+      assert {:ok, {:error, :not_found}} = Egit.run(holder, :config_get, [key])
+      refute File.read!(Path.join([Egit.workdir(holder), ".git", "config"])) =~ "device-a"
+    end
+
     test "a cherry-pick conflict lists its paths",
          %{writer: writer, holder: holder, base: base, pack: pack} do
       commit_file(holder, "a.txt", "holder\n")

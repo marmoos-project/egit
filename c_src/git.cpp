@@ -448,6 +448,7 @@ static ERL_NIF_TERM commit_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv
     return enif_make_badarg(env);
 
   SmartPtr<git_signature> author(git_signature_free), committer(git_signature_free);
+  bool allow_empty = false;
 
   if (argc == 3) {
     ERL_NIF_TERM        opt, opts = argv[2];
@@ -457,6 +458,14 @@ static ERL_NIF_TERM commit_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv
     while (enif_get_list_cell(env, opts, &opt, &opts)) {
       if (!enif_get_tuple(env, opt, &arity, &kv) || arity != 2) [[unlikely]]
         return raise_badarg_exception(env, opt);
+
+      if (enif_is_identical(kv[0], ATOM_ALLOW_EMPTY)) {
+        if      (enif_is_identical(kv[1], ATOM_TRUE))  allow_empty = true;
+        else if (enif_is_identical(kv[1], ATOM_FALSE)) allow_empty = false;
+        else [[unlikely]]
+          return raise_badarg_exception(env, opt);
+        continue;
+      }
 
       SmartPtr<git_signature>* sig;
       if      (enif_is_identical(kv[0], ATOM_AUTHOR))    sig = std::addressof(author);
@@ -471,7 +480,7 @@ static ERL_NIF_TERM commit_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv
     }
   }
 
-  return lg2_commit(env, repo->get(), bin_to_str(bin), author.get(), committer.get());
+  return lg2_commit(env, repo->get(), bin_to_str(bin), author.get(), committer.get(), allow_empty);
 }
 
 static ERL_NIF_TERM pack_build_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[])
@@ -659,6 +668,12 @@ static ERL_NIF_TERM config_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv
     return enif_make_badarg(env);
 
   return lg2_config(env, argv[0], argv[1], argc == 3 ? argv[2] : 0);
+}
+
+static ERL_NIF_TERM config_delete_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[])
+{
+  assert(argc == 2);
+  return lg2_config(env, argv[0], argv[1], 0, true);
 }
 
 static ERL_NIF_TERM branch_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[])
@@ -1177,6 +1192,7 @@ static ErlNifFunc git_funcs[] =
   // Configuration operations - filesystem I/O to read/write config files
   {"config_get_nif",    2, config_nif,        ERL_NIF_DIRTY_JOB_IO_BOUND},
   {"config_set_nif",    3, config_nif,        ERL_NIF_DIRTY_JOB_IO_BOUND},
+  {"config_delete_nif", 2, config_delete_nif, ERL_NIF_DIRTY_JOB_IO_BOUND},
 
   // Branch operations - filesystem I/O to manage branches
   {"branch_nif",        3, branch_nif,        ERL_NIF_DIRTY_JOB_IO_BOUND},

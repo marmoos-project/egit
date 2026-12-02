@@ -44,7 +44,7 @@ git:reflog(Repo, "main")
 -export([cat_file/2, cat_file/3, checkout/2, checkout/3]).
 -export([add_all/1, add/2, add/3, commit/2, commit/3,
          rev_parse/2, rev_parse/3, rev_list/3]).
--export([config_get/2, config_set/3]).
+-export([config_get/2, config_set/3, config_delete/2]).
 -export([set_ssl_cert_locations/2]).
 -export([branch_create/2, branch_create/3]).
 -export([branch_rename/3, branch_rename/4,  branch_delete/2]).
@@ -91,7 +91,7 @@ the `time` and `time_offset` to pass back.
                             Time :: integer()} |
                            {Name :: binary()|string(), Email :: binary()|string(),
                             Time :: integer(), OffsetSeconds :: integer()}.
--type commit_sign_opt() :: {author, signature()} | {committer, signature()}.
+-type commit_sign_opt() :: {author, signature()} | {committer, signature()} | {allow_empty, boolean()}.
 -type cat_file_opt()    :: type | size | {abbrev, pos_integer()}.
 -type cat_file_opts()   :: [cat_file_opt()].
 -type checkout_opt()    :: force | verbose | perf.
@@ -496,6 +496,8 @@ Opts is a list of:
 
 - `{author, Signature}` - the commit's author
 - `{committer, Signature}` - the commit's committer
+- `{allow_empty, true}` - commit even when nothing is staged: a commit with
+  HEAD's tree, carrying only its message (`git commit --allow-empty`)
 
 Either one defaults to the repository's signature (`user.name`, `user.email`)
 at the current time. To keep another writer's commit as its own, pass its
@@ -508,7 +510,11 @@ next one is not refused, including when there was nothing to commit
 -spec commit(repository(), binary()|string(), [commit_sign_opt()]) ->
         {ok, OID::binary()|nil} | {error, binary()|atom()}.
 commit(Repo, Comment, Opts) when is_list(Opts) ->
-  commit_nif(Repo, to_bin(Comment), [{K, sign_to_bin(Sig)} || {K, Sig} <- Opts]).
+  commit_nif(Repo, to_bin(Comment), [commit_opt(O) || O <- Opts]).
+
+commit_opt({allow_empty, _} = Opt) -> Opt;
+commit_opt({K, Sig})               -> {K, sign_to_bin(Sig)};
+commit_opt(Other)                  -> erlang:error(badarg, [Other]).
 
 -doc """
 Reverse parse a reference.
@@ -636,6 +642,19 @@ ok
         ok | {error, binary()|atom()}.
 config_set(Src, Key, Val) ->
   config_set_nif(Src, to_bin(Key), to_bin(Val)).
+
+-doc """
+Delete a git configuration value: `{error, not_found}` when it is not set.
+Example:
+```
+1> git:config_delete(R, "user.name").
+ok
+```
+""".
+-spec config_delete(cfg_source(), binary()|string()) ->
+        ok | {error, binary()|atom()}.
+config_delete(Src, Key) ->
+  config_delete_nif(Src, to_bin(Key)).
 
 -doc """
 Set the CA certificates used to verify HTTPS remotes, for the whole runtime.
@@ -1183,6 +1202,9 @@ config_get_nif(Src, Key) when is_reference(Src) orelse is_atom(Src), is_binary(K
   ?NOT_LOADED_ERROR.
 
 config_set_nif(Src, Key, Val) when is_reference(Src) orelse is_atom(Src), is_binary(Key), is_binary(Val) ->
+  ?NOT_LOADED_ERROR.
+
+config_delete_nif(Src, Key) when is_reference(Src) orelse is_atom(Src), is_binary(Key) ->
   ?NOT_LOADED_ERROR.
 
 remote_nif(Repo, _Op, Name, Opts) when is_reference(Repo), is_binary(Name), is_list(Opts) ->
