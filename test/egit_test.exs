@@ -297,6 +297,25 @@ defmodule EgitTest do
                Egit.run(holder, :commit_lookup, [sha, [:message]])
     end
 
+    test "a commit takes the index another process changed", %{holder: holder} do
+      dir = Egit.workdir(holder)
+      # The index is loaded and cached by the repository.
+      assert {:ok, {:ok, nil}} = Egit.run(holder, :commit, ["nothing", []])
+
+      File.write!(Path.join(dir, "cli.txt"), "cli\n")
+      {_out, 0} = System.cmd("git", ["add", "cli.txt"], cd: dir)
+      {_out, 0} = System.cmd("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "cli"], cd: dir)
+
+      assert {:ok, {:ok, _sha}} = Egit.run(holder, :commit, ["empty", [allow_empty: true]])
+      assert {:ok, %{data: "cli\n"}} = Egit.run(holder, :cat_file, ["HEAD:cli.txt"])
+
+      File.write!(Path.join(dir, "egit.txt"), "egit\n")
+      {:ok, _} = Egit.add(holder, "egit.txt")
+      assert {:ok, {:ok, _sha}} = Egit.run(holder, :commit, ["egit", []])
+      assert {:ok, %{data: "cli\n"}} = Egit.run(holder, :cat_file, ["HEAD:cli.txt"])
+      assert {:ok, %{}} == Egit.status(holder)
+    end
+
     test "a config key is deleted", %{holder: holder} do
       key = "gitstore.consensus.holder"
       assert {:ok, {:error, :not_found}} = Egit.run(holder, :config_delete, [key])
