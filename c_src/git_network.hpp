@@ -1,9 +1,12 @@
 #pragma once
 //------------------------------------------------------------------------------
 // What clone, fetch and push share beyond credentials (git_credentials.hpp):
-// extra HTTP headers, and what a push reports per ref.
+// extra HTTP headers, transfer progress sent to a process, and what a push
+// reports per ref.
 //------------------------------------------------------------------------------
 
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -59,6 +62,138 @@ inline bool parse_headers(ErlNifEnv* env, ERL_NIF_TERM opts, CustomHeaders& out)
 }
 
 /**
+ * The `progress` option, `{Pid, Ref}`: how far a transfer is, sent to `Pid`
+ * while the operation runs as
+ * `{egit_progress, Ref, fetch | push, #{done => N, total => N, bytes => N}}`.
+ * Without the option nothing is installed and nothing is sent.
+ *
+ * libgit2 calls the callbacks on the thread running the NIF, many times a
+ * second on a fast transfer: an update is sent at most every `INTERVAL`,
+ * except the first and the one completing the transfer (`done == total`),
+ * and `flush()` sends the last one if it was held back. An update equal to
+ * the last one sent (the indexer resolving deltas after the last object
+ * arrived) is not sent again.
+ *
+ * The message is built in its own environment (`enif_alloc_env`), cleared
+ * after each send; `Ref` is copied into it from the NIF's environment, which
+ * outlives the operation. The callbacks never block and always return 0: a
+ * non-zero return would abort the transfer.
+ */
+class TransferProgress {
+public:
+  using clock = std::chrono::steady_clock;
+  static constexpr auto INTERVAL = std::chrono::milliseconds(100);
+
+  explicit TransferProgress(ERL_NIF_TERM kind) : m_kind(kind) {}
+  ~TransferProgress() { if (m_msg_env) enif_free_env(m_msg_env); }
+
+  TransferProgress(const TransferProgress&)            = delete;
+  TransferProgress& operator=(const TransferProgress&) = delete;
+
+  /**
+   * Reads the `progress` option of `opts`. Options that are not a map, or
+   * have no `progress`, leave it inactive. False when `progress` is not a
+   * `{Pid, Ref}` tuple with a local pid.
+   */
+  bool parse(ErlNifEnv* env, ERL_NIF_TERM opts)
+  {
+    ERL_NIF_TERM        value;
+    int                 arity;
+    const ERL_NIF_TERM* tuple;
+
+    if (!opts || !enif_is_map(env, opts) || !enif_get_map_value(env, opts, ATOM_PROGRESS, &value))
+      return true;
+
+    if (!enif_get_tuple(env, value, &arity, &tuple) || arity != 2 ||
+        !enif_get_local_pid(env, tuple[0], &m_pid))
+      return false;
+
+    m_caller_env = env;
+    m_ref        = tuple[1];
+    m_msg_env    = enif_alloc_env();
+    return m_msg_env != nullptr;
+  }
+
+  bool active() const { return m_msg_env != nullptr; }
+
+  /** Clone and fetch: `transfer_progress`, with this as the payload. */
+  void install_fetch(git_remote_callbacks& callbacks)
+  {
+    if (!active())
+      return;
+    callbacks.transfer_progress = fetch_progress;
+    callbacks.payload           = this;
+  }
+
+  static int fetch_progress(const git_indexer_progress* stats, void* payload)
+  {
+    static_cast<TransferProgress*>(payload)->update(
+      stats->received_objects, stats->total_objects, stats->received_bytes);
+    return 0;
+  }
+
+  void update(uint64_t done, uint64_t total, uint64_t bytes)
+  {
+    m_latest = {done, total, bytes};
+
+    if (m_sent && m_latest == m_last)
+      return;
+
+    auto now      = clock::now();
+    bool complete = total > 0 && done == total;
+
+    if (!m_sent || complete || now - m_last_time >= INTERVAL)
+      send(now);
+  }
+
+  /** Sends the last update if it was held back. */
+  void flush()
+  {
+    // The first update is always sent: a difference is one held back.
+    if (active() && !(m_latest == m_last))
+      send(clock::now());
+  }
+
+private:
+  struct Counts {
+    uint64_t done = 0, total = 0, bytes = 0;
+    bool operator==(const Counts&) const = default;
+  };
+
+  void send(clock::time_point now)
+  {
+    ERL_NIF_TERM keys[] = {ATOM_DONE, ATOM_TOTAL, ATOM_BYTES};
+    ERL_NIF_TERM vals[] = {
+      enif_make_uint64(m_msg_env, m_latest.done),
+      enif_make_uint64(m_msg_env, m_latest.total),
+      enif_make_uint64(m_msg_env, m_latest.bytes)
+    };
+    ERL_NIF_TERM counts;
+    enif_make_map_from_arrays(m_msg_env, keys, vals, 3, &counts);
+
+    ERL_NIF_TERM msg = enif_make_tuple4(m_msg_env, ATOM_EGIT_PROGRESS,
+                                        enif_make_copy(m_msg_env, m_ref), m_kind, counts);
+
+    // A dead receiver is not the transfer's concern.
+    enif_send(m_caller_env, &m_pid, m_msg_env, msg);
+    enif_clear_env(m_msg_env);
+
+    m_last      = m_latest;
+    m_last_time = now;
+    m_sent      = true;
+  }
+
+  ERL_NIF_TERM      m_kind;
+  ErlNifEnv*        m_caller_env = nullptr;
+  ErlNifEnv*        m_msg_env    = nullptr;
+  ErlNifPid         m_pid{};
+  ERL_NIF_TERM      m_ref        = 0;
+  Counts            m_latest, m_last;
+  clock::time_point m_last_time;
+  bool              m_sent       = false;
+};
+
+/**
  * What a push reports, through its callbacks' payload: the refs the server
  * refused, with its reason (`ng <ref> <reason>` in its report-status), and
  * the text it sent on the side band, its `remote:` lines (a pre-receive
@@ -70,6 +205,9 @@ inline bool parse_headers(ErlNifEnv* env, ERL_NIF_TERM opts, CustomHeaders& out)
 struct PushReport {
   std::vector<std::pair<std::string, std::string>> rejected;
   std::string                                      progress;
+  // The `progress` option, if given: the payload is this report, so the
+  // push's transfer progress goes through it.
+  TransferProgress*                                transfer = nullptr;
 
   static int update_reference(const char* refname, const char* status, void* payload)
   {
@@ -84,11 +222,23 @@ struct PushReport {
     return 0;
   }
 
-  void install(git_remote_callbacks& callbacks)
+  static int push_transfer_progress(unsigned int current, unsigned int total, size_t bytes,
+                                    void* payload)
+  {
+    static_cast<PushReport*>(payload)->transfer->update(current, total, bytes);
+    return 0;
+  }
+
+  void install(git_remote_callbacks& callbacks, TransferProgress& progress)
   {
     callbacks.push_update_reference = update_reference;
     callbacks.sideband_progress     = sideband_progress;
     callbacks.payload               = this;
+
+    if (progress.active()) {
+      transfer                         = &progress;
+      callbacks.push_transfer_progress = push_transfer_progress;
+    }
   }
 
   /**

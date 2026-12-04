@@ -518,16 +518,74 @@ defmodule EgitTest do
       assert Enum.all?(requests(), &(not Map.has_key?(&1, "authorization")))
     end
 
+    # The progress messages for `ref` received so far, in order. egit sends
+    # them from the repository's process before its result.
+    defp progress(ref, acc \\ []) do
+      receive do
+        {:egit_progress, ^ref, op, counts} -> progress(ref, [{op, counts} | acc])
+      after
+        0 -> Enum.reverse(acc)
+      end
+    end
+
+    defp assert_complete(messages, op) do
+      assert [_ | _] = messages
+      assert Enum.all?(messages, &match?({^op, %{done: _, total: _, bytes: _}}, &1))
+      assert Enum.any?(messages, fn {_, counts} -> counts.total > 0 end)
+      {_, last} = List.last(messages)
+      assert last.done == last.total
+    end
+
+    test "clone, fetch and push report their progress", %{tmp_dir: dir, url: url} do
+      ref = make_ref()
+      opts = %{progress: {self(), ref}}
+
+      repo = clone!(dir, url, opts)
+      assert_complete(progress(ref), :fetch)
+
+      {:ok, other} = Egit.clone(url, Path.join(dir, "other"))
+      assert_receive {:egit, ^other, {:clone, :ok}}, 10_000
+
+      commit_file(repo, "b.txt", "b\n")
+      :ok = Egit.push(repo, "origin", ["refs/heads/main:refs/heads/topic"], opts)
+      assert_receive {:egit, ^repo, {:push, :ok}}, 10_000
+      assert_complete(progress(ref), :push)
+
+      :ok = Egit.fetch(other, "origin", opts)
+      assert_receive {:egit, ^other, {:fetch, :ok}}, 10_000
+      assert_complete(progress(ref), :fetch)
+    end
+
+    test "without progress, no message is sent", %{tmp_dir: dir, url: url} do
+      repo = clone!(dir, url, %{})
+      commit_file(repo, "b.txt", "b\n")
+      :ok = Egit.push(repo, "origin", ["refs/heads/main:refs/heads/topic"])
+      assert_receive {:egit, ^repo, {:push, :ok}}, 10_000
+
+      refute_received {:egit_progress, _, _, _}
+    end
+
+    test "progress must be a local pid and a ref", %{tmp_dir: dir, url: url} do
+      for progress <- [self(), {:me, make_ref()}, {self()}, [self(), make_ref()]] do
+        assert_raise ArgumentError, fn ->
+          :git.clone(url, Path.join(dir, "bad"), %{progress: progress})
+        end
+      end
+    end
+
     test "a push the server refuses per ref: each ref, its reason, the remote lines",
          %{tmp_dir: dir, url: url, origin: origin} do
       repo = clone!(dir, url, %{})
       sha = commit_file(repo, "b.txt", "b\n")
 
+      # With progress too: its callback does not replace the report's.
       :ok =
-        Egit.push(repo, "origin", [
-          "refs/heads/main:refs/heads/main",
-          "refs/heads/main:refs/heads/topic"
-        ])
+        Egit.push(
+          repo,
+          "origin",
+          ["refs/heads/main:refs/heads/main", "refs/heads/main:refs/heads/topic"],
+          %{progress: {self(), make_ref()}}
+        )
 
       assert_receive {:egit, ^repo, {:push, {:error, {:rejected, refs, messages}}}}, 10_000
       assert refs == [{"refs/heads/main", "hook declined"}]

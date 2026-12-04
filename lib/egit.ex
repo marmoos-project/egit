@@ -37,6 +37,20 @@ defmodule Egit do
   `opts` too, for a server that authenticates with a bearer token:
   `%{headers: ["Authorization: Bearer " <> token]}`.
 
+  To fill a progress bar, pass `progress: {pid, ref}` in `opts`: while the
+  transfer runs, `pid` (any local process, not necessarily the caller)
+  receives
+
+      {:egit_progress, ref, :fetch | :push, %{done: n, total: n, bytes: n}}
+
+  `ref` is any term the caller picks to tell its operations apart, e.g.
+  `make_ref()`. Clone, fetch and pull report `:fetch` (objects received out
+  of `total`), push `:push` (objects sent); `bytes` is what went over the
+  wire so far. At most about ten a second, and the last one always arrives,
+  before the operation's result when `pid` is also the caller. Without
+  `progress`, nothing is sent. Local work around the transfer (checkout after
+  a clone, delta resolution) is not reported.
+
   A push the server refuses, wholly or in part, is
   `{:error, {:rejected, refs, messages}}`: each refused ref with the
   server's reason (`{"refs/heads/main", "pre-receive hook declined"}`), and
