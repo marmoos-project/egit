@@ -10,10 +10,10 @@ defmodule Egit.Repo do
 
   Network operations (`clone`, `fetch`, `pull`, `push`) are casts; the result
   goes to the process that asked, as `{:egit, repo, {op, result}}`. A network
-  operation that cannot resolve or reach its host while the app is not in the
-  foreground (Android cuts background apps off the network) is put on hold:
-  the caller gets `{:egit, repo, {op, :deferred}}`, and the operation runs
-  again when the app becomes active.
+  operation that cannot resolve or reach its host while `Egit.Network` says
+  the network is not available (a phone app in the background, say) is put
+  on hold: the caller gets `{:egit, repo, {op, :deferred}}`, and the
+  operation runs again once the network is available.
   """
   use GenServer, restart: :temporary
 
@@ -93,9 +93,9 @@ defmodule Egit.Repo do
     do: {:noreply, network(op, [state.handle | args], reply_to, state)}
 
   @impl GenServer
-  # The network block is lifted around the time the app becomes active; give
-  # it a moment before retrying.
-  def handle_info({:mob_device, :did_become_active}, %{deferred: [_ | _]} = state) do
+  # The network may be told available a little before it is (a phone app
+  # coming back to the foreground): give it a moment before retrying.
+  def handle_info({:egit_network, :available}, %{deferred: [_ | _]} = state) do
     Process.send_after(self(), :retry_deferred, @retry_delay)
     {:noreply, state}
   end
@@ -115,9 +115,9 @@ defmodule Egit.Repo do
 
   # ── Network operations ──────────────────────────────────────────────────────
 
-  # `retried?` is true when the operation already waited for the foreground
-  # once: a second failure is reported, not deferred again, unless the app went
-  # back to the background meanwhile.
+  # `retried?` is true when the operation already waited for the network
+  # once: a second failure is reported, not deferred again, unless the network
+  # became unavailable again meanwhile.
   defp network(op, args, reply_to, state, retried? \\ false) do
     case Egit.attempt(fn -> apply(:git, op, args) end) |> normalize(op) do
       {:ok, result} ->
@@ -126,7 +126,7 @@ defmodule Egit.Repo do
         state
 
       {:error, {:network, _}} = error ->
-        if Egit.foreground?() do
+        if Egit.Network.available?() do
           report_error(op, error, reply_to, state)
         else
           if not retried?, do: send(reply_to, {:egit, self(), {op, :deferred}})
@@ -159,26 +159,18 @@ defmodule Egit.Repo do
   defp normalize({:ok, other}, _op), do: {:error, {:git, other}}
   defp normalize({:error, _} = error, _op), do: error
 
-  # Mob.Device is reached through apply/3 so egit builds and runs without Mob.
   defp subscribe(%{subscribed: true} = state), do: state
 
   defp subscribe(state) do
-    try do
-      :ok = apply(Mob.Device, :subscribe, [:app])
-      %{state | subscribed: true}
-    catch
-      # No Mob.Device (host): nothing will say the app is active again.
-      _, _ -> state
+    case Egit.Network.subscribe() do
+      :ok -> %{state | subscribed: true}
+      # Nothing will say the network is back: the operations stay on hold.
+      {:error, _} -> state
     end
   end
 
   defp maybe_unsubscribe(%{deferred: [], subscribed: true} = state) do
-    try do
-      apply(Mob.Device, :unsubscribe, [])
-    catch
-      _, _ -> :ok
-    end
-
+    :ok = Egit.Network.unsubscribe()
     %{state | subscribed: false}
   end
 

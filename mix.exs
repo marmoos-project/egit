@@ -29,11 +29,12 @@ defmodule Egit.MixProject do
     ]
   end
 
-  # Mirrors src/egit.app.src, which Mix does not read.
+  # Mirrors src/egit.app.src, which Mix does not read. The callback is the
+  # Mob part's, which starts Egit.Application (lib/egit_mob/application.ex).
   def application do
     [
       description: ~c"Native git Erlang interface library",
-      mod: {Egit.Application, []},
+      mod: {EgitMob.Application, []},
       extra_applications: [:logger]
     ]
   end

@@ -147,7 +147,7 @@ C `cflags` in the manifest are their union).
       Arity 2 rather than 1, to follow libgit2 (bundle file and/or directory).
 - [X] The Elixir layer calls it once at startup on Android when
       `/apex/com.android.conscrypt/cacerts` exists (Android 14+: updatable CA
-      store). Done in Phase 4 (`Egit.Application`).
+      store). Done in Phase 4 (`EgitMob.Application`).
 - [X] Device checks (Pixel 7, Android 17), with the app in the foreground:
   - clone `https://github.com/octocat/Hello-World.git` with the default store
     and again with the APEX store (120 certificates): both OK, ~1 s;
@@ -176,7 +176,7 @@ the foreground (or a foreground service). See Phase 4.
       `GIT_DEFAULT_CERT_LOCATION` is Android's (`cflags_android`). mbedTLS
       stays in the shared source list; nothing references it on iOS, so its
       objects are not pulled from the archive.
-- [X] `set_ssl_cert_locations/2` is not called on iOS: `Egit.Application`
+- [X] `set_ssl_cert_locations/2` is not called on iOS: `EgitMob.Application`
       calls it only when the APEX directory exists, and the host must not
       either (marmoos_app's `App.configure_git_tls/0` is Android only).
 - [X] Re-signed, same key.
@@ -229,15 +229,22 @@ the foreground (or a foreground service). See Phase 4.
     timeout);
   - errors are `{:error, reason}`: `:nif_not_loaded`, `:not_ready` (clone in
     progress), `{:network, msg}`, `{:certificate, msg}`, `{:git, msg}`;
-  - `Egit.Application` (started by Mob at boot, as for every activated
-    plugin) calls `git:set_ssl_cert_locations(nil, Dir)` when
-    `/apex/com.android.conscrypt/cacerts` exists;
-  - a `{:network, _}` failure while `Mob.Device.foreground?()` is false is
-    deferred: `{op, :deferred}` to the caller, then a retry 1 s after
-    `{:mob_device, :did_become_active}` (`Mob.Device.subscribe(:app)`). Mob is
-    called through `apply/3`, so egit has no Mob dependency and runs on a
-    host;
-  - `Egit.path(name)` is `<Mob.Storage.dir(:documents)>/git/<name>`;
+  - the Mob part is `lib/egit_mob/`, and nothing else names Mob (but
+    `Egit.path/1`, a deprecated delegate). Mob is called through `apply/3`,
+    so egit has no Mob dependency and runs on a host;
+  - `EgitMob.Application`, egit's application callback (mix.exs `mod:`,
+    started by Mob at boot, as for every activated plugin), sets
+    `config :egit, :network` to `EgitMob.Network` unless the app set one,
+    calls `git:set_ssl_cert_locations(nil, Dir)` when
+    `/apex/com.android.conscrypt/cacerts` exists, then starts
+    `Egit.Application`'s supervisor;
+  - a `{:network, _}` failure while the network hook (`Egit.Network`) says
+    unavailable is deferred: `{op, :deferred}` to the caller, then a retry
+    1 s after `{:egit_network, :available}`. `EgitMob.Network` says
+    unavailable while `Mob.Device.foreground?()` is false, and relays
+    `{:mob_device, :did_become_active}` (`Mob.Device.subscribe(:app)`, in a
+    relay process per subscriber) as `{:egit_network, :available}`;
+  - `EgitMob.path(name)` is `<Mob.Storage.dir(:documents)>/git/<name>`;
   - credentials go through `opts` unchanged (egit's `%{credentials: …}`).
     Not exercised yet: no private remote tested.
 - [X] Host tests (`test/egit_test.exs`, 9 tests): init / add / commit / status

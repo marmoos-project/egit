@@ -1,6 +1,6 @@
 defmodule Egit do
   @moduledoc """
-  Git repositories for Mob apps, on top of egit's `:git` NIF (libgit2).
+  Git repositories, one process each, on top of egit's `:git` NIF (libgit2).
 
   Each repository is a process (`Egit.Repo`) that owns the libgit2 handle and
   runs every operation on it, so a screen never holds the handle itself and
@@ -10,7 +10,7 @@ defmodule Egit do
 
   Synchronous; they return `{:ok, result}` or `{:error, reason}`:
 
-      {:ok, repo} = Egit.init(Egit.path("logbook"))
+      {:ok, repo} = Egit.init(Path.join(dir, "logbook"))
       {:ok, _} = Egit.add(repo, "entries.json")
       {:ok, {:ok, sha}} = Egit.commit(repo, "New entry")
       {:ok, status} = Egit.status(repo)
@@ -27,9 +27,9 @@ defmodule Egit do
       def handle_info({:egit, _repo, {:fetch, {:error, reason}}}, socket), do: ...
 
   The result is `:ok`, `{:error, reason}`, or `:deferred`: the host was
-  unreachable while the app was in the background (Android cuts background
-  apps off the network), and the operation will run again, with a second
-  message, when the app becomes active.
+  unreachable while `Egit.Network` said the network was not available (a
+  phone app in the background, say), and the operation will run again, with
+  a second message, once it is.
 
   Credentials go in `opts` as egit takes them (`CREDENTIALS.md`), e.g.
   `%{credentials: %{type: :token, token: token}}`; keep the token in the
@@ -56,11 +56,6 @@ defmodule Egit do
   server's reason (`{"refs/heads/main", "pre-receive hook declined"}`), and
   the lines it sent the client (what `git push` shows as `remote:`, e.g. a
   hook's explanation).
-
-  ## Where repositories live
-
-  `path/1` puts them under the app's documents directory. Never put one
-  under `MOB_BEAMS_DIR`: a deploy replaces it.
   """
 
   @type repo :: pid()
@@ -123,22 +118,9 @@ defmodule Egit do
     GenServer.call(repo, :path)
   end
 
-  @doc """
-  Where to keep a repository named `name`: `<documents>/git/<name>`, the
-  documents directory being `Mob.Storage.dir(:documents)`.
-  """
-  @spec path(String.t()) :: Path.t()
-  def path(name) do
-    documents =
-      try do
-        apply(Mob.Storage, :dir, [:documents])
-      rescue
-        UndefinedFunctionError ->
-          raise ArgumentError, "Egit.path/1 needs Mob.Storage; give a full path instead"
-      end
-
-    Path.join([documents, "git", name])
-  end
+  @doc false
+  @deprecated "Use EgitMob.path/1"
+  defdelegate path(name), to: EgitMob
 
   # ── Network operations ──────────────────────────────────────────────────────
 
@@ -244,14 +226,5 @@ defmodule Egit do
       String.contains?(message, "SSL certificate") -> {:certificate, message}
       true -> {:git, message}
     end
-  end
-
-  @doc false
-  # Whether the app is in the foreground; always true without Mob (host).
-  @spec foreground?() :: boolean()
-  def foreground? do
-    apply(Mob.Device, :foreground?, [])
-  rescue
-    _ -> true
   end
 end
