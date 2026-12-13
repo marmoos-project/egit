@@ -160,6 +160,16 @@ once the PR is open, link it there in a comment.
   make `git` unloadable (`undef`). The PR says so; if the maintainer
   objects, it moves to 28.12, behind the Mix build.
 
+The branch ends with a commit of four eunit tests (index, cherry-pick,
+`reset/3`, loading without the library). All four fail on `upstream/main`
+and pass on the branch, which `mob` merges. The PR text is
+[upstream/fixes.md](upstream/fixes.md) (not yet opened).
+
+Found while writing them: `add/2` skips a conflicted file
+(`visit_matched_cb` adds only `GIT_STATUS_WT_MODIFIED` or `WT_NEW`), so a
+conflict cannot be resolved through egit. The test resolves it with
+`git add`. Not fixed in this PR.
+
 ### 28.7 Commits and the index
 
 - `commit/3`, with `{author, Sig}`, `{committer, Sig}` and
