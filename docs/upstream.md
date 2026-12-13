@@ -180,6 +180,13 @@ conflict cannot be resolved through egit. The test resolves it with
   not set.
 - `index_add_gitlink/3`.
 
+The branch ends with a commit of four eunit tests, ported from the ExUnit
+ones; `mob` merges it. The PR text is
+[upstream/commits-index.md](upstream/commits-index.md) (not yet opened). Its
+new `index_add_gitlink_nif` still looks up the repository without
+`RepoRef`: whichever of it and 28.5's PR merges second converts it (on
+`mob` it is already).
+
 ### 28.8 Packs, refs and worktrees
 
 `pack_build/4`, `pack_index/2`, `ref_set/4`, `ref_delete/2` and
