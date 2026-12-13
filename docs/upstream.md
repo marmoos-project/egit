@@ -200,7 +200,8 @@ github.com.
 
 The branch ends with a commit of five eunit tests, ported from the ExUnit
 ones; `mob` merges it. The PR text is
-[upstream/packs-refs.md](upstream/packs-refs.md) (not yet opened).
+[upstream/packs-refs.md](upstream/packs-refs.md), opened as
+[saleyn/egit#18](https://github.com/saleyn/egit/pull/18).
 
 To run upstream's CI job locally: clone the branch (not `git archive`: with
 g++ 12 the Makefile runs `git submodule update` for fmt), fill `c_src/fmt`

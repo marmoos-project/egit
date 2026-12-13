@@ -141,5 +141,4 @@ is based on `main` on its own. I'll rebase whichever merges later.
 
 ---
 
-Once open, its URL goes in docs/upstream.md §3, "28.8 Packs, refs and
-worktrees".
+Opened as [saleyn/egit#18](https://github.com/saleyn/egit/pull/18).
