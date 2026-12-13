@@ -68,7 +68,7 @@ pushed here. The user opens it on saleyn/egit.
 | `up/fixes` | 28.6 | 6 | `upstream/main` |
 | `up/commits-index` | 28.7 | 3 | `upstream/main` |
 | `up/packs-refs` | 28.8 | 3 | `upstream/main` |
-| `up/network-options` | 28.9 | 3 | `upstream/main` |
+| `up/network-options` | 28.9 | 6 | `upstream/main` |
 | `up/push-rejection` | 28.10 | 1 | `up/network-options` |
 
 `mob` merges them in that order, then adds the Mix build and Elixir API,
@@ -224,6 +224,33 @@ push.
 
 `PushReport` leaves this PR: here push installs only the progress
 callback.
+
+Done on `up/network-options`, merged into `mob`; the PR text is
+[upstream/network-options.md](upstream/network-options.md) (not yet opened).
+
+- The server is `test/git_http_server.erl`, a module of its own rather than
+  test code in `src/git.erl`: rebar3 compiles `test/` for eunit only. It
+  reports `{git_http, Method, Path, Headers}` to the process that started
+  it.
+- The tests: `http_headers_test_`, `http_header_refused_test_`,
+  `http_progress_test_`, `network_options_badarg_test_` (a remote pid made
+  with `binary_to_term` of a `NEW_PID_EXT`), `set_ssl_cert_locations_test`.
+  They pass on OTP 29 / libgit2 1.9.1 and in the `erlang:27` image (libgit2
+  1.5.1, g++ 12), where `git http-backend` is
+  `/usr/lib/git-core/git-http-backend`.
+- `rebar3 eunit --test=git:foo_test_` calls a generator without running
+  the tests it returns (5 "tests" in 0.04 s). Run generators with
+  `erl -pa _build/test/lib/egit/ebin -pa _build/test/lib/egit/test -eval
+  'eunit:test([{generator, git, foo_test_}], [verbose])'` after
+  `rebar3 eunit --module=git_http_server` has built them.
+- On `mob`, `rebar3 eunit` and `mix test` share `_build/test/lib/egit`:
+  after a rebar3 run, ExUnit failed 28 of 33 with `Egit.RepoSupervisor`
+  not started. `rm -rf _build/test/lib/egit` and `mix test` again: 33/33.
+- `set_ssl_cert_locations/2` adds to the default store with libgit2 on
+  OpenSSL (`SSL_CTX_load_verify_locations`), and replaces it on mbedTLS,
+  the device builds' backend, where a failed call leaves an empty chain
+  (`vendor/libgit2/src/libgit2/streams/mbedtls.c`). The doc said
+  "replaces" for both; corrected on the branch.
 
 ### 28.10 A refused push
 
