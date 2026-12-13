@@ -82,7 +82,9 @@ Found while cutting the branches, for the tests of 28.9 and 28.10:
 - libgit2's local transport (a path or `file://` remote) sends no fetch
   progress on clone, reports garbage `bytes` in push progress (the
   packbuilder never counts them), and runs no server hook, so a refused
-  push cannot be produced. Those tests need the HTTP server.
+  push cannot be produced. Those tests need a real server: `git daemon
+  --enable=receive-pack` on a `git://` URL runs `git-receive-pack` and its
+  hooks (28.2's reproduction), with no HTTP server to write.
 - upstream's own suite clones from GitHub (`clone_test_` and the tests after
   it), so it fails when github.com cannot be reached.
 
@@ -179,8 +181,11 @@ callback.
 
 ### 28.10 A refused push
 
-This PR waits on the issue of 28.2. Today a refused ref is `ok`: libgit2
-reports it through `push_update_reference`, which egit does not install.
+This PR waits on the issue of 28.2, whose text is
+[upstream/push-refusal.md](upstream/push-refusal.md), opened as
+[saleyn/egit#11](https://github.com/saleyn/egit/issues/11).
+Today a refused ref is `ok`: libgit2 reports it through
+`push_update_reference`, which egit does not install.
 The fork returns `{error, {rejected, [{Ref, Reason}], Messages}}`, with the
 server's `remote:` lines as `Messages`.
 
