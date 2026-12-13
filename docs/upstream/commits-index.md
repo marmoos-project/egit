@@ -116,4 +116,4 @@ new NIF.
 
 ---
 
-Once open, its URL goes in docs/upstream.md §3, "28.7 Commits and the index".
+Opened as [saleyn/egit#17](https://github.com/saleyn/egit/pull/17).

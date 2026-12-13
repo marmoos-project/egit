@@ -182,7 +182,8 @@ conflict cannot be resolved through egit. The test resolves it with
 
 The branch ends with a commit of four eunit tests, ported from the ExUnit
 ones; `mob` merges it. The PR text is
-[upstream/commits-index.md](upstream/commits-index.md) (not yet opened). Its
+[upstream/commits-index.md](upstream/commits-index.md), opened as
+[saleyn/egit#17](https://github.com/saleyn/egit/pull/17). Its
 new `index_add_gitlink_nif` still looks up the repository without
 `RepoRef`: whichever of it and 28.5's PR merges second converts it (on
 `mob` it is already).
