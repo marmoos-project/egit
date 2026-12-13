@@ -193,8 +193,20 @@ new `index_add_gitlink_nif` still looks up the repository without
 `pack_build/4`, `pack_index/2`, `ref_set/4`, `ref_delete/2` and
 `worktree_add/4`. They use only APIs present since libgit2 1.0
 (`git_packbuilder_*`, `git_indexer_new` with five arguments,
-`git_worktree_add`), so they build against Debian's `libgit2-dev`. CI
-confirms it.
+`git_worktree_add`), so they build against Debian's `libgit2-dev`. The
+CI job's steps, run locally in the `erlang:27` image (libgit2 1.5.1, g++ 12
+and the fmt fallback), confirm it: every test passes but the two that reach
+github.com.
+
+The branch ends with a commit of five eunit tests, ported from the ExUnit
+ones; `mob` merges it. The PR text is
+[upstream/packs-refs.md](upstream/packs-refs.md) (not yet opened).
+
+To run upstream's CI job locally: clone the branch (not `git archive`: with
+g++ 12 the Makefile runs `git submodule update` for fmt), fill `c_src/fmt`
+from the local clone's submodule, then in `docker run erlang:<otp>` install
+the newest `g++-N` and `libgit2-dev` and run `make check` and `make test`.
+Plain `make` only prints the help, in CI too.
 
 ### 28.9 Network options
 
