@@ -137,5 +137,4 @@ refuses) is accepted, it builds on this branch's push callbacks.
 
 ---
 
-Not yet opened. Once it is, its URL goes in docs/upstream.md §3, "28.9
-Network options".
+Opened as [saleyn/egit#19](https://github.com/saleyn/egit/pull/19).

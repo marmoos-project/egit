@@ -226,7 +226,8 @@ push.
 callback.
 
 Done on `up/network-options`, merged into `mob`; the PR text is
-[upstream/network-options.md](upstream/network-options.md) (not yet opened).
+[upstream/network-options.md](upstream/network-options.md), opened as
+[saleyn/egit#19](https://github.com/saleyn/egit/pull/19).
 
 - The server is `test/git_http_server.erl`, a module of its own rather than
   test code in `src/git.erl`: rebar3 compiles `test/` for eunit only. It
