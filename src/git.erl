@@ -58,6 +58,7 @@ git:reflog(Repo, "main")
 -export([diff/3, diff/4, merge/2, revert/2]).
 -export([rebase_init/2, rebase_next/1, rebase_finish/1, rebase_abort/1]).
 -export([stash_save/2, stash_list/1, stash_apply/2, stash_pop/2, stash_drop/2]).
+-export([pack_build/4, pack_index/2, ref_set/4, ref_delete/2, worktree_add/4]).
 
 -on_load(on_load/0).
 
@@ -879,6 +880,71 @@ cherry_pick(Repo, CommitOID) when is_reference(Repo) ->
   cherry_pick_nif(Repo, to_bin(CommitOID)).
 
 -doc """
+Write a pack of the objects reachable from the `Wants` commits and not from the
+`Haves` ones to the file `Path`, as `git pack-objects --revs` does.
+
+`Wants` and `Haves` are full hex commit ids. Every want must be in the
+repository; a have it does not hold is skipped, as a receiver may hold commits
+this repository never saw. The pack is self-contained (not thin): its receiver
+indexes it with `pack_index/2`.
+
+Returns `{ok, #{objects => N}}`, N the number of objects in the pack.
+""".
+-spec pack_build(repository(), [binary()|string()], [binary()|string()], binary()|string()) ->
+        {ok, #{objects := non_neg_integer()}} | {error, binary()}.
+pack_build(Repo, Wants, Haves, Path) when is_reference(Repo), is_list(Wants), is_list(Haves) ->
+  pack_build_nif(Repo, [to_bin(W) || W <- Wants], [to_bin(H) || H <- Haves], to_bin(Path)).
+
+-doc """
+Index the pack file at `Path` into the repository: the pack and its `.idx` are
+written to its `objects/pack`, after which its objects resolve. The file at
+`Path` is left as it is. No ref is changed: see `ref_set/4`.
+
+Returns `{ok, #{objects => N, received => M}}`: the objects indexed and those
+read from the pack. A corrupt or truncated pack is `{error, Reason}`, and
+leaves nothing in `objects/pack`.
+""".
+-spec pack_index(repository(), binary()|string()) ->
+        {ok, #{objects := non_neg_integer(), received := non_neg_integer()}} |
+        {error, binary()}.
+pack_index(Repo, Path) when is_reference(Repo) ->
+  pack_index_nif(Repo, to_bin(Path)).
+
+-doc """
+Point the reference `Ref`, a full name such as
+`refs/remotes/peer/<writer>/main`, at the object `OID`, a full hex id, as
+`git update-ref` does. Neither HEAD, the index nor the working tree is touched,
+even when `Ref` is the current branch.
+
+Without `Force`, an existing `Ref` is an error. The object must be in the
+repository.
+""".
+-spec ref_set(repository(), binary()|string(), binary()|string(), boolean()) ->
+        ok | {error, binary()}.
+ref_set(Repo, Ref, OID, Force) when is_reference(Repo), is_boolean(Force) ->
+  ref_set_nif(Repo, to_bin(Ref), to_bin(OID), Force).
+
+-doc """
+Delete the reference `Ref`, a full name, as `git update-ref -d` does, without
+touching HEAD, the index or the working tree. A missing `Ref` is an error.
+""".
+-spec ref_delete(repository(), binary()|string()) -> ok | {error, binary()}.
+ref_delete(Repo, Ref) when is_reference(Repo) ->
+  ref_delete_nif(Repo, to_bin(Ref)).
+
+-doc """
+Add a linked worktree at `Path`, named `Name` (its directory under
+`.git/worktrees/`), with the existing local branch `Branch` checked out, as
+`git worktree add <Path> <Branch>`. `Path` must not exist, or be an empty
+directory, and `Branch` must not be checked out elsewhere. The worktree is
+then opened as a repository of its own, its commits going to `Branch`.
+""".
+-spec worktree_add(repository(), binary()|string(), binary()|string(), binary()|string()) ->
+        ok | {error, binary()}.
+worktree_add(Repo, Name, Path, Branch) when is_reference(Repo) ->
+  worktree_add_nif(Repo, to_bin(Name), to_bin(Path), to_bin(Branch)).
+
+-doc """
 Show reference logs.
 Returns a list of {OID, Message, Author, Time} tuples.
 """.
@@ -1072,6 +1138,24 @@ commit_nif(Repo, Comment) when is_reference(Repo), is_binary(Comment) ->
   ?NOT_LOADED_ERROR.
 
 commit_nif(Repo, Comment, Opts) when is_reference(Repo), is_binary(Comment), is_list(Opts) ->
+  ?NOT_LOADED_ERROR.
+
+pack_build_nif(Repo, Wants, Haves, Path)
+    when is_reference(Repo), is_list(Wants), is_list(Haves), is_binary(Path) ->
+  ?NOT_LOADED_ERROR.
+
+pack_index_nif(Repo, Path) when is_reference(Repo), is_binary(Path) ->
+  ?NOT_LOADED_ERROR.
+
+ref_set_nif(Repo, Ref, OID, Force)
+    when is_reference(Repo), is_binary(Ref), is_binary(OID), is_boolean(Force) ->
+  ?NOT_LOADED_ERROR.
+
+worktree_add_nif(Repo, Name, Path, Branch)
+    when is_reference(Repo), is_binary(Name), is_binary(Path), is_binary(Branch) ->
+  ?NOT_LOADED_ERROR.
+
+ref_delete_nif(Repo, Ref) when is_reference(Repo), is_binary(Ref) ->
   ?NOT_LOADED_ERROR.
 
 commit_lookup_nif(Repo, OID, Opts) when is_reference(Repo), is_binary(OID), is_list(Opts) ->
