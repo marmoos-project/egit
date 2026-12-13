@@ -257,10 +257,16 @@ its own task of the global plan.
 
 ### 28.13 Upstream PR, or egit_mob
 
-This step waits on the issue of 28.4. In both cases the files are the same:
+This step waits on the issue of 28.4, whose text is
+[upstream/mob-support.md](upstream/mob-support.md), opened as
+[saleyn/egit#13](https://github.com/saleyn/egit/issues/13) on 2026-12-13. The
+fallback deadline runs from that date: 2027-01-10, if the four weeks
+proposed in the global plan §6 hold. In both
+cases the files are the same:
 
 - `priv/mob_plugin.exs` (plus `.pub` and `.sig` upstream);
-- `vendor/libgit2`, `vendor/mbedtls`;
+- `vendor/libgit2`, `vendor/mbedtls`, their `.gitmodules` URLs switched
+  from `git@github.com:` to `https://github.com/` (the issue says HTTPS);
 - `c_src/git2_features.h`, `egit_mbedtls_config.h`, `experimental.h`,
   `libgit2_sources.exs`;
 - `lib/mix/tasks/egit.gen_sources.ex`;
