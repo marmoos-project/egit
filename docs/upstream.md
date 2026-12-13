@@ -115,6 +115,9 @@ The fix:
   pointer;
 - the destructor frees only what is left.
 
+saleyn/egit#12 (the Elixir layer) refers to this bug as "a separate issue":
+once the PR is open, link it there in a comment.
+
 The test: open in a spawned process that exits, then call from the test
 process. Today that crashes or reads garbage; with the fix it returns
 `{error, closed}`. This is a bug report as much as a PR, with the issue
@@ -224,7 +227,9 @@ While the Mob part still lives in this fork, it is `lib/egit_mob/`, so that
 
 ### 28.12 `mix.exs` and the Elixir API, upstream
 
-This PR waits on the issue of 28.3.
+This PR waits on the issue of 28.3, whose text is
+[upstream/elixir-api.md](upstream/elixir-api.md), opened as
+[saleyn/egit#12](https://github.com/saleyn/egit/issues/12).
 
 - `mix.exs` reads its version from `src/egit.app.src`.
 - Its `:egit_nif` compiler runs `make -C c_src`, as rebar3's `pre_hooks`
