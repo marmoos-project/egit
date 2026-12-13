@@ -1,0 +1,296 @@
+# Upstreaming the fork
+
+This fork's plan for workstream 28, which takes the generic work to
+[saleyn/egit](https://github.com/saleyn/egit), offers it the Mix build, the
+Elixir API and Mob support, and retires the fork. The global plan, with the
+decisions and the other repositories' part, is
+[marmoos_doc/plans/egit-upstream.md](https://github.com/marmoos-project/marmoos_doc/blob/main/plans/egit-upstream.md).
+The Mob plugin's own design is [PLAN.md](../PLAN.md).
+
+This file is the fork's: it is never proposed upstream.
+
+## 1. Where the fork stands
+
+- `upstream/main` is `384977b` (2026-09-18, "Implement custom configurable
+  authentication"). It is also our merge base: upstream has not moved since.
+- `mob` is 25 commits on top. Every consumer pins `79f67d8`, its
+  second-to-last commit.
+- There are no pull requests from us upstream. Upstream accepts outside
+  ones (#10, OTP 29, merged 2026-06-17).
+- Upstream's tests are eunit, at the end of `src/git.erl`, run by
+  `make test`. Its CI (`.github/workflows/erlang.yml`) runs on the
+  `erlang:27`, `erlang:28` and `erlang:29` images, with Debian's
+  `libgit2-dev`, the latest g++, and `make check` (Dialyzer).
+- Our 33 tests are ExUnit, in `test/egit_test.exs`. They need the host NIF
+  that `mix test` builds.
+
+## 2. What each commit carries
+
+The PR column refers to the tasks of §6. "Mob" is the Mob part: the
+upstream PR of 28.13, or egit_mob. "Fork" stays here.
+
+| Commit | Subject | Goes to |
+|---|---|---|
+| `487a561`, `1f50622` | libgit2, mbedTLS submodules | Mob |
+| `888bece` | Mob plugin first cut | Mob |
+| `8ee1be1` | HTTPS on Android | `set_ssl_cert_locations/2` (`git.cpp`, `git.erl`): 28.9; manifest, mbedTLS config: Mob |
+| `87c0d7e` | PLAN.md | Fork |
+| `a0fc287`, `eab7fd6` | `mix egit.gen_sources` | Mob |
+| `0d7e6ea` | Elixir wrapper | `lib/`, `mix.exs`, tests: 28.12; tolerant `on_load`: 28.6 |
+| `df5ca3f` | Sign plugin | `OBJ_DIR` in `c_src/Makefile`: 28.6; headers moved into `c_src/`, signature, `mix.lock`: Mob |
+| `a4b2894` | `index_add_gitlink/3` | 28.7 |
+| `7e98278` | `Egit.status/2` | 28.12 |
+| `3e226c1` | Host NIF in test builds | `compile.egit_nif`, the `native/` lookup in `on_load`: 28.12 |
+| `dfa8f00`, `2a79410`, `fe25f82` | Re-sign | Mob |
+| `9fce751` | Custom headers | headers (`git_network.hpp`, `git.cpp`, `git.erl`, README, CREDENTIALS.md): 28.9; `PushReport` (refused refs): 28.10; `Egit` docs: 28.12; `GitHttpServer`: ported in 28.9 |
+| `e470396`, `d0c375e` | `.gitignore`, `.vscode/` removed | Fork |
+| `da11eae` | iOS SecureTransport | Mob |
+| `4c1e9cf` | No `basename(3)` | 28.6 |
+| `9b39a72` | Packs, refs, author | `pack_*`, `ref_*`: 28.8; `commit/3` author and committer: 28.7; cherry-pick conflicts and cleanup, `reset/3` export: 28.6 |
+| `89e5c64` | Empty commits, config delete | 28.7 |
+| `66bb747` | Index read again | 28.6 |
+| `6dc4b67` | `worktree_add/4` | 28.8 |
+| `79f67d8` | Transfer progress | `progress` option: 28.9; `PushReport` progress hook: 28.10; `Egit` docs: 28.12 |
+| `e6c1119` | `.claude/` | Fork |
+
+`git_commit.hpp` is touched by 28.6 (cherry-pick cleanup, index read) and
+28.7 (author, `allow_empty`). Of those two PRs, whichever merges second is
+rebased on the other. `git.cpp`'s NIF table and `git_atoms.hpp` conflict
+between every pair of PRs, trivially: the second one rebases.
+
+## 3. The upstream pull requests
+
+Each PR is branched from `upstream/main` in this fork, as `up/<topic>`, and
+pushed here. The user opens it on saleyn/egit. Each one:
+
+- builds with the host Makefile, both with `HAVE_FORMAT=1 HAVE_SRCLOC=1` and
+  without, as CI does (its default uses the `c_src/fmt` submodule);
+- adds eunit tests in `src/git.erl`'s `-ifdef(TEST)` section, ported from
+  the ExUnit tests that cover it, and passes `make test` and `make check`;
+- documents its functions with `-doc`, as upstream does, and updates
+  README.md or CREDENTIALS.md where they list options;
+- bumps no version, and carries nothing Marmoos- or Mob-specific in its
+  code, comments or commit messages. The Android CA store example in
+  `set_ssl_cert_locations/2`'s doc stays: it is a use case, not a dependency.
+
+### 28.5 The repository handle is released twice
+
+`GitRepoPtr::to_enif_resource` releases the creator's reference, so the term
+holds the only one. `resource_down`, called when the opening process exits,
+calls `enif_release_resource` again. The resource is freed while another
+process may still hold the term, and its next call reads freed memory.
+
+The fix:
+
+- `resource_down` frees the `git_repository` and clears the pointer,
+  leaving the resource alive;
+- each NIF that takes a repository fails with `{error, closed}` on a null
+  pointer;
+- the destructor frees only what is left.
+
+The test: open in a spawned process that exits, then call from the test
+process. Today that crashes or reads garbage; with the fix it returns
+`{error, closed}`. This is a bug report as much as a PR, with the issue
+opened first, so the maintainer can pick a different fix.
+
+### 28.6 Fixes
+
+- The index is read again before `add`, `remove`, `move` and `commit`
+  (`git_index_read(index, 0)`). The index is cached with the
+  `git_repository`, so a change made by another process (git itself) was
+  overwritten or committed stale.
+- `cherry_pick/2` returns `{conflict, Paths}`, as its spec says.
+  `git_cherrypick` returns 0 and leaves the conflicts in the index, so
+  upstream's `GIT_EMERGECONFLICT` branch never runs and a conflicting pick
+  returns `ok`. One path is reported per conflict, not one per stage.
+- `commit/2` ends a cherry-pick (`git_repository_state_cleanup`), also when
+  there was nothing to commit. Otherwise libgit2 refuses the next pick.
+- `reset/3` is exported. It is defined and documented upstream, but missing
+  from `-export`.
+- `src_file_name/1` replaces `basename(3)` in error locations. glibc and
+  bionic declare a GNU `basename` in `<string.h>`; Darwin declares only the
+  POSIX one, in `<libgen.h>`, which takes a non-const `char*`.
+- `OBJ_DIR` (default `_build/c_src`) keeps objects out of `c_src/`. It is
+  presented as keeping build output out of the source tree; the Mob
+  signature is not mentioned.
+- `on_load` returns `ok` on `{error, {load_failed, _}}`, so the module loads
+  without the library and calls raise `not_loaded`. Every other load error
+  still fails. This one changes what a caller sees: a missing `.so` used to
+  make `git` unloadable (`undef`). The PR says so; if the maintainer
+  objects, it moves to 28.12, behind the Mix build.
+
+### 28.7 Commits and the index
+
+- `commit/3`, with `{author, Sig}`, `{committer, Sig}` and
+  `{allow_empty, true}`. The `signature()` type is
+  `{Name, Email[, Time[, OffsetSeconds]]}`.
+- `config_delete/2`, which returns `{error, not_found}` for a key that is
+  not set.
+- `index_add_gitlink/3`.
+
+### 28.8 Packs, refs and worktrees
+
+`pack_build/4`, `pack_index/2`, `ref_set/4`, `ref_delete/2` and
+`worktree_add/4`. They use only APIs present since libgit2 1.0
+(`git_packbuilder_*`, `git_indexer_new` with five arguments,
+`git_worktree_add`), so they build against Debian's `libgit2-dev`. CI
+confirms it.
+
+### 28.9 Network options
+
+- The `headers` option of clone, fetch, pull and push.
+- The `progress` option (`{Pid, Ref}`, `{egit_progress, Ref, fetch | push,
+  #{done, total, bytes}}`).
+- `set_ssl_cert_locations/2`.
+
+The tests need an HTTP git server: an Erlang port of
+`test/support/git_http_server.ex`, on `gen_tcp`, running
+`git http-backend`. git is present in the `erlang:*` images. A clone from a
+local bare repository covers `progress` for fetch, and a push to it covers
+push.
+
+`PushReport` leaves this PR: here push installs only the progress
+callback.
+
+### 28.10 A refused push
+
+This PR waits on the issue of 28.2. Today a refused ref is `ok`: libgit2
+reports it through `push_update_reference`, which egit does not install.
+The fork returns `{error, {rejected, [{Ref, Reason}], Messages}}`, with the
+server's `remote:` lines as `Messages`.
+
+- If upstream takes that as the default, the PR is the fork's
+  `PushReport`.
+- Otherwise the result is opt-in, for instance `report_rejections => true`
+  in the options map. git_store's push then passes it (its own task, in the
+  global plan).
+
+## 4. The Elixir API and the Mix build
+
+### 28.11 Mob hooks out of the Elixir layer, in the fork
+
+This step happens before anything is offered upstream, and changes no
+consumer's code.
+
+- **The network hook.** A behaviour, `Egit.Network` (named in 28.3), with
+  `available?/0` and `subscribe/0`. `subscribe/0` makes the calling process
+  receive `{:egit_network, :available}`. The module comes from
+  `config :egit, :network`; without one, the network is always available.
+  - `Egit.Repo` defers as it does today, through the hook in place of
+    `Mob.Device`.
+  - `{:egit, repo, {op, :deferred}}` and the retry one second after the app
+    becomes active do not change.
+  - The Mob part implements the hook with `Mob.Device.foreground?/0` and
+    `Mob.Device.subscribe(:app)`, and sets `:network` when its application
+    starts.
+- **`Egit.path/1`** becomes the Mob part's `EgitMob.path/1`. `Egit.path/1`
+  is kept as a deprecated delegate until marmoos_app's one call switches.
+- **The APEX CA store** call moves from `Egit.Application` to the Mob
+  part's application.
+- `apply(Mob…, …)` calls are left only in the Mob part.
+
+While the Mob part still lives in this fork, it is `lib/egit_mob/`, so that
+28.13 moves a directory. The plugin is re-signed after this step.
+
+### 28.12 `mix.exs` and the Elixir API, upstream
+
+This PR waits on the issue of 28.3.
+
+- `mix.exs` reads its version from `src/egit.app.src`.
+- Its `:egit_nif` compiler runs `make -C c_src`, as rebar3's `pre_hooks`
+  does.
+- `config :egit, host_nif: true | :test | false`, with `EGIT_HOST_NIF`
+  overriding it when set (`1`, `test`, `0`):
+  - `true`, the default, builds into `priv/`;
+  - `:test` builds in a test build only, into `native/`, as the fork does
+    today;
+  - `false` never builds.
+- `on_load` looks in `priv/`, then in `native/`.
+- `lib/egit.ex` and `lib/egit/repo.ex`, plus `lib/egit/application.ex`
+  without the CA store, and their ExUnit tests (the `local operations`,
+  `network operations`, `forced push` and `classify/1` groups).
+- A `mix test` job added to the CI workflow.
+- Before the PR: check that Mix has loaded the root project's config when it
+  compiles egit as a dependency. If it has not, only the environment
+  variable is documented.
+
+The fork's default then becomes `true`, matching upstream. The app sets
+`:test`, the backend takes the default, and marmoos_os sets `false`, each in
+its own task of the global plan.
+
+## 5. Mob support
+
+### 28.13 Upstream PR, or egit_mob
+
+This step waits on the issue of 28.4. In both cases the files are the same:
+
+- `priv/mob_plugin.exs` (plus `.pub` and `.sig` upstream);
+- `vendor/libgit2`, `vendor/mbedtls`;
+- `c_src/git2_features.h`, `egit_mbedtls_config.h`, `experimental.h`,
+  `libgit2_sources.exs`;
+- `lib/mix/tasks/egit.gen_sources.ex`;
+- `lib/egit_mob/`;
+- PLAN.md, turned into that package's docs.
+
+- **Upstream**: the manifest stays as it is, with plugin `:egit`. The
+  maintainer decides who signs; unsigned means each app lists `:egit` in
+  `:acknowledge_unsafe_plugins`.
+- **egit_mob**: a new repository, marmoos-project/egit_mob, with app and
+  plugin both `:egit_mob`, depending on upstream egit (with `override:`
+  dropped wherever possible).
+  - The manifest's NIF source is `{:dep, :egit, "c_src/git.cpp"}`, and
+    `git.cpp` finds its `.hpp` files beside it.
+  - The includes are egit_mob's own `c_src`, then `vendor/libgit2/...` and
+    `vendor/mbedtls/include`.
+  - `-DSTATIC_ERLANG_NIF_LIBNAME=git` is unchanged, as is the static NIF
+    `git`.
+  - It is signed with the key marmoos_app trusts today, or a new one, which
+    the app's task then lists.
+  - Checks: `mix mob.validate_plugin`, and a native build of marmoos_app on
+    the Pixel 7 (clone over HTTPS, as in PLAN.md phase 1).
+
+## 6. Tasks
+
+Workstream 28. The issues and PRs on saleyn/egit are opened by the user;
+each task below prepares the branch or the text, and ends when the PR is
+open (merged, for the tasks that say so).
+
+- **28.1** The fork's history rebuilt as upstream branches.
+  - A `pin/79f67d8` branch is pushed first: every consumer pins that
+    commit, and once `mob` is rewritten nothing else keeps it reachable.
+  - The `up/<topic>` branches of §3 are cut from `upstream/main`.
+  - `mob` is rebuilt as `upstream/main`, those branches, then the Mob-only
+    and fork-only commits.
+  - `git diff 79f67d8 mob` is empty apart from this doc, so no consumer
+    moves.
+  - Requires: none.
+- **28.2** Issue text for saleyn/egit: a push the server refuses returns
+  `ok`; proposed: `{error, {rejected, Refs, Messages}}`, or an option.
+  Requires: none.
+- **28.3** Issue text: a Mix build and an Elixir API (§4), stating that the
+  default build is rebar3's. Requires: none.
+- **28.4** Issue text: Mob support in the tree (§5), with the costs for the
+  maintainer (signature, submodules, no device CI) and egit_mob as the
+  alternative. Requires: none.
+- **28.5** PR: the double release in `resource_down`, with its issue.
+  Requires: 28.1.
+- **28.6** PR: fixes (index read again, cherry-pick conflicts and cleanup,
+  `reset/3`, `basename`, `OBJ_DIR`, tolerant `on_load`). Requires: 28.1.
+- **28.7** PR: `commit/3`, `config_delete/2`, `index_add_gitlink/3`.
+  Requires: 28.1.
+- **28.8** PR: `pack_build/4`, `pack_index/2`, `ref_set/4`, `ref_delete/2`,
+  `worktree_add/4`. Requires: 28.1.
+- **28.9** PR: `headers`, `progress`, `set_ssl_cert_locations/2`, with the
+  Erlang HTTP test server. Requires: 28.1.
+- **28.10** PR: a refused push, in the form 28.2 settled. Requires: 28.2,
+  28.9.
+- **28.11** The Mob hooks out of the Elixir layer, in the fork (`Egit.Network`,
+  `lib/egit_mob/`, re-signed); consumers unchanged. Requires: 28.1.
+- **28.12** PR: `mix.exs` and the Elixir API, default build rebar3's,
+  `host_nif` setting. Requires: 28.3, 28.11.
+- **28.13** Mob support: upstream PR or marmoos-project/egit_mob, as 28.4
+  settled or after its deadline. Requires: 28.4, 28.11, 28.12 if the Elixir
+  API went upstream.
+- **28.14** The fork retired, once consumers pin a released upstream egit
+  (and egit_mob): `mob` archived, README pointing upstream. Requires: 28.13;
+  needs marmoos_app's and marmoos_backend's 28 tasks.
