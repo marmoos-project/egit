@@ -324,6 +324,9 @@ Done on `mob`:
   example.
 - Tests: `test/egit_network_test.exs` (`async: false`, the hook being
   application environment), with a test hook. 39 ExUnit tests pass.
+- Checked on the Pixel 7 at `7a43aef`: with the app in the background
+  (`effective=APP_BACKGROUND`), a fetch was `:deferred`, then `:ok` once the
+  phone was woken. git_store (285 tests) and marmoos_app passed against it.
 
 **The signature of `3016574` (28.5) was wrong.** It was made in a checkout
 without the submodules: `Sign.sha256!/1` hashes a missing file as empty, so
