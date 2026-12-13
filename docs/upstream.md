@@ -107,21 +107,31 @@ holds the only one. `resource_down`, called when the opening process exits,
 calls `enif_release_resource` again. The resource is freed while another
 process may still hold the term, and its next call reads freed memory.
 
-The fix:
+The fix, on branch `up/repo-release` (one commit on `upstream/main`), merged
+into `mob`:
 
-- `resource_down` frees the `git_repository` and clears the pointer,
-  leaving the resource alive;
-- each NIF that takes a repository fails with `{error, closed}` on a null
-  pointer;
-- the destructor frees only what is left.
+- `resource_down` closes the repository and leaves the resource alive, and
+  calls on a closed repository return `{error, closed}`.
+- Freeing the `git_repository` in `resource_down`, as first planned, is not
+  safe: a call from another process may be running on it on a dirty
+  scheduler. So every NIF gets its repository through `RepoRef`
+  (`git_utils.hpp`), which holds it open for the call. `GitRepoPtr` keeps
+  the running calls and a closed flag in one atomic word, and the last one
+  out frees the repository. The fork's own NIFs use `RepoRef` too.
+- When `enif_monitor_process` fails, the resource is released rather than
+  leaked.
+
+The tests are `owner_exit_test` and `owner_exit_under_load_test`. On
+`upstream/main` the first segfaults the VM and the second times out. With
+the fix, both return `{error, closed}`.
+
+The issue and PR texts are in
+[upstream/repo-release.md](upstream/repo-release.md) (not yet opened). The
+issue goes first, so the maintainer can pick a different fix (not
+monitoring at all is the alternative the PR offers).
 
 saleyn/egit#12 (the Elixir layer) refers to this bug as "a separate issue":
 once the PR is open, link it there in a comment.
-
-The test: open in a spawned process that exits, then call from the test
-process. Today that crashes or reads garbage; with the fix it returns
-`{error, closed}`. This is a bug report as much as a PR, with the issue
-opened first, so the maintainer can pick a different fix.
 
 ### 28.6 Fixes
 
