@@ -26,8 +26,8 @@ This file is the fork's: it is never proposed upstream.
 
 ## 2. What each commit carries
 
-The PR column refers to the tasks of §6. "Mob" is the Mob part: the
-upstream PR of 28.13, or egit_mob. "Fork" stays here.
+The PR column refers to the tasks of §6. "Mob" is the Mob part, which
+goes to mob_egit in 28.13. "Fork" stays here.
 
 | Commit | Subject | Goes to |
 |---|---|---|
@@ -315,7 +315,7 @@ Done on `mob`:
   Mob part can't have its own while it lives here, and this way
   `Egit.Application` names nothing of Mob. It sets `:network` only when the
   app has not, sets the APEX CA store, then returns
-  `Egit.Application.start/2`. In egit_mob (28.13) it becomes that package's
+  `Egit.Application.start/2`. In mob_egit (28.13) it becomes that package's
   application callback, and egit's `mod:` goes back to `Egit.Application`.
 - The only Mob name left outside `lib/egit_mob/` is `Egit.path/1`'s
   deprecated delegate. No consumer calls `Egit.path/1` or
@@ -376,40 +376,48 @@ its own task of the global plan.
 
 ## 5. Mob support
 
-### 28.13 Upstream PR, or egit_mob
+### 28.13 mob_egit
 
-This step waits on the issue of 28.4, whose text is
-[upstream/mob-support.md](upstream/mob-support.md), opened as
-[saleyn/egit#13](https://github.com/saleyn/egit/issues/13) on 2026-12-13. The
-fallback deadline runs from that date: 2027-01-10, if the four weeks
-proposed in the global plan §6 hold. In both
-cases the files are the same:
+**Decided on 2026-12-13:** Mob support goes to a companion package,
+**marmoos-project/mob_egit**, without waiting for upstream's answer to the
+issue of 28.4 ([upstream/mob-support.md](upstream/mob-support.md), opened as
+[saleyn/egit#13](https://github.com/saleyn/egit/issues/13)), which offered
+both. The name follows the Mob plugins' (`mob_camera`, `mob_location`).
 
-- `priv/mob_plugin.exs` (plus `.pub` and `.sig` upstream);
+What moves there:
+
+- `priv/mob_plugin.exs` (with a new `.sig`);
 - `vendor/libgit2`, `vendor/mbedtls`, their `.gitmodules` URLs switched
-  from `git@github.com:` to `https://github.com/` (the issue says HTTPS);
+  from `git@github.com:` to `https://github.com/`;
 - `c_src/git2_features.h`, `egit_mbedtls_config.h`, `experimental.h`,
   `libgit2_sources.exs`;
-- `lib/mix/tasks/egit.gen_sources.ex`;
-- `lib/egit_mob/`;
-- PLAN.md, turned into that package's docs.
+- `lib/mix/tasks/egit.gen_sources.ex`, as `mix mob_egit.gen_sources`;
+- `lib/egit_mob/` as `lib/`, the modules renamed `MobEgit`,
+  `MobEgit.Network`, `MobEgit.Application`;
+- PLAN.md, turned into its docs.
 
-- **Upstream**: the manifest stays as it is, with plugin `:egit`. The
-  maintainer decides who signs; unsigned means each app lists `:egit` in
-  `:acknowledge_unsafe_plugins`.
-- **egit_mob**: a new repository, marmoos-project/egit_mob, with app and
-  plugin both `:egit_mob`, depending on upstream egit (with `override:`
-  dropped wherever possible).
-  - The manifest's NIF source is `{:dep, :egit, "c_src/git.cpp"}`, and
-    `git.cpp` finds its `.hpp` files beside it.
-  - The includes are egit_mob's own `c_src`, then `vendor/libgit2/...` and
-    `vendor/mbedtls/include`.
-  - `-DSTATIC_ERLANG_NIF_LIBNAME=git` is unchanged, as is the static NIF
-    `git`.
-  - It is signed with the key marmoos_app trusts today, or a new one, which
-    the app's task then lists.
-  - Checks: `mix mob.validate_plugin`, and a native build of marmoos_app on
-    the Pixel 7 (clone over HTTPS, as in PLAN.md phase 1).
+How it is built:
+
+- A Mix project whose app and Mob plugin are both `:mob_egit`, depending on
+  egit. Until upstream has released the NIF work and the Elixir layer, that
+  is this fork's `mob` by `ref:`: `{:dep, :egit, "c_src/git.cpp"}` needs the
+  fork's NIFs, and `MobEgit.Application` needs `Egit.Application` and
+  `Egit.Network`. Then a released saleyn/egit.
+- The manifest's NIF source is `{:dep, :egit, "c_src/git.cpp"}`, and
+  `git.cpp` finds its `.hpp` files beside it. The includes are mob_egit's
+  own `c_src`, then `vendor/libgit2/...` and `vendor/mbedtls/include`.
+  `-DSTATIC_ERLANG_NIF_LIBNAME=git` is unchanged, as is the static NIF
+  `git`.
+- `MobEgit.Application` is mob_egit's own application callback, started by
+  Mob as the `:mob_egit` plugin. It sets `config :egit, :network` and the
+  APEX CA store, and no longer starts `Egit.Application`: egit starts its
+  own. Once the app uses mob_egit, `mob` drops `lib/egit_mob/`, and egit's
+  `mod:` goes back to `Egit.Application`.
+- It is signed with the key marmoos_app trusts today, or a new one, which
+  the app's task then lists. Sign it with its submodules checked out (§4,
+  28.11).
+- Checks: `mix mob.validate_plugin`, and a native build of marmoos_app on
+  the Pixel 7 (clone over HTTPS, as in PLAN.md phase 1).
 
 ## 6. Tasks
 
@@ -450,9 +458,8 @@ open (merged, for the tasks that say so).
   `lib/egit_mob/`, re-signed); consumers unchanged. Requires: 28.1.
 - **28.12** PR: `mix.exs` and the Elixir API, default build rebar3's,
   `host_nif` setting. Requires: 28.3, 28.11.
-- **28.13** Mob support: upstream PR or marmoos-project/egit_mob, as 28.4
-  settled or after its deadline. Requires: 28.4, 28.11, 28.12 if the Elixir
-  API went upstream.
+- **28.13** Mob support in marmoos-project/mob_egit (decided 2026-12-13,
+  §5). Requires: 28.4, 28.11.
 - **28.14** The fork retired, once consumers pin a released upstream egit
-  (and egit_mob): `mob` archived, README pointing upstream. Requires: 28.13;
+  (and mob_egit): `mob` archived, README pointing upstream. Requires: 28.13;
   needs marmoos_app's and marmoos_backend's 28 tasks.
