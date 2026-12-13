@@ -106,4 +106,4 @@ On the branch:
 
 ---
 
-Once open, its URL goes in docs/upstream.md §3, "28.6 Fixes".
+Opened as [saleyn/egit#16](https://github.com/saleyn/egit/pull/16).
