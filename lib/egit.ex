@@ -118,10 +118,6 @@ defmodule Egit do
     GenServer.call(repo, :path)
   end
 
-  @doc false
-  @deprecated "Use EgitMob.path/1"
-  defdelegate path(name), to: EgitMob
-
   # ── Network operations ──────────────────────────────────────────────────────
 
   @doc "Fetches from `remote`. Result: `{:egit, repo, {:fetch, result}}`."

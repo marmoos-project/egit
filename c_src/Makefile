@@ -60,8 +60,7 @@ endif
 SRC_DIR     = $(CURDIR)
 SO_OUTPUT  ?= $(BASEDIR)/priv/$(PROJECT).so
 
-# Objects stay out of c_src: the Mob plugin signature hashes every file there
-# (priv/mob_plugin.sig), so a host build must not add or change any.
+# Objects stay out of the source tree.
 OBJ_DIR    ?= $(BASEDIR)/_build/c_src
 
 SOURCES    := $(wildcard $(SRC_DIR)/*.cpp)

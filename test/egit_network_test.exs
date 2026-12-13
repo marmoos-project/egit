@@ -130,15 +130,7 @@ defmodule EgitNetworkTest do
     assert_receive {:egit, ^repo, {:fetch, {:error, {:network, _}}}}, 10_000
   end
 
-  test "egit's application sets EgitMob.Network as the hook", %{previous: previous} do
-    assert previous == EgitMob.Network
-  end
-
-  describe "EgitMob.Network without Mob" do
-    test "the network is available and subscribe fails" do
-      assert EgitMob.Network.available?()
-      assert {:error, _} = EgitMob.Network.subscribe()
-      assert :ok = EgitMob.Network.unsubscribe()
-    end
+  test "egit sets no network module of its own", %{previous: previous} do
+    assert previous == nil
   end
 end

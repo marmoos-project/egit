@@ -5,8 +5,8 @@ defmodule Mix.Tasks.Compile.EgitNif do
   libgit2 (found with `pkg-config`), into `<app path>/native/git.so`, where
   `git:on_load/0` looks after `priv/`. Never into `priv/`: `_build` symlinks
   it to the sources, so it would be shared by every env and bundled into a
-  Mob app. On a device the NIF is static, cross-compiled by mob_dev from
-  `priv/mob_plugin.exs`.
+  Mob app. On a device the NIF is static, built by mob_egit
+  (marmoos-project/mob_egit).
 
   It runs in the test build only, `_build/test`, egit's own or that of an app
   depending on it: Mix compiles a dependency in `:prod`, so `Mix.env/0` does

@@ -5,7 +5,8 @@ This fork's plan for workstream 28, which takes the generic work to
 Elixir API and Mob support, and retires the fork. The global plan, with the
 decisions and the other repositories' part, is
 [marmoos_doc/plans/egit-upstream.md](https://github.com/marmoos-project/marmoos_doc/blob/main/plans/egit-upstream.md).
-The Mob plugin's own design is [PLAN.md](../PLAN.md).
+The Mob plugin is [marmoos-project/mob_egit](https://github.com/marmoos-project/mob_egit)
+(28.13); its design is that repository's `docs/design.md`.
 
 This file is the fork's: it is never proposed upstream.
 
@@ -411,13 +412,34 @@ How it is built:
 - `MobEgit.Application` is mob_egit's own application callback, started by
   Mob as the `:mob_egit` plugin. It sets `config :egit, :network` and the
   APEX CA store, and no longer starts `Egit.Application`: egit starts its
-  own. Once the app uses mob_egit, `mob` drops `lib/egit_mob/`, and egit's
-  `mod:` goes back to `Egit.Application`.
+  own.
 - It is signed with the key marmoos_app trusts today, or a new one, which
   the app's task then lists. Sign it with its submodules checked out (§4,
   28.11).
 - Checks: `mix mob.validate_plugin`, and a native build of marmoos_app on
-  the Pixel 7 (clone over HTTPS, as in PLAN.md phase 1).
+  the Pixel 7 (clone over HTTPS, as in mob_egit's `docs/design.md`).
+
+**`mob` no longer carries the Mob part.** It dropped `lib/egit_mob/`, the
+manifest, signature and key, `vendor/libgit2`, `vendor/mbedtls`, the build
+headers, `libgit2_sources.exs`, `egit.gen_sources`, PLAN.md, and the
+`mob_dev` dependency (and with it `mix.lock`); egit's `mod:` is
+`Egit.Application` again, and `Egit.path/1` is gone (no caller). That is
+safe for the consumers: they pin commits (`79f67d8`), not the branch, and
+whichever task bumps the app's egit adds mob_egit with it. egit's own
+ExUnit tests: 38, the two of `EgitMob` gone.
+
+Built into mob_egit:
+
+- `c_src/mob_egit_build.c`, the plugin's one compiled source of its own.
+  The signature covers the directory of every compiled source, not include
+  roots, and `git.cpp` now comes from `deps/egit`: without a source in
+  `c_src/`, the build headers and `libgit2_sources.exs` would go unsigned.
+  It also checks that `git2_features.h` gives HTTPS through each
+  platform's backend.
+- Mob is still reached through `apply/3`: no Mob dependency, so no Mob
+  version to keep in step with the app's. The tests run against a fake
+  `Mob.Device` and `Mob.Storage` (`test/support/mob_fakes.ex`), including a
+  deferred fetch run again through `Egit.Repo`.
 
 ## 6. Tasks
 
