@@ -61,7 +61,32 @@ between every pair of PRs, trivially: the second one rebases.
 ## 3. The upstream pull requests
 
 Each PR is branched from `upstream/main` in this fork, as `up/<topic>`, and
-pushed here. The user opens it on saleyn/egit. Each one:
+pushed here. The user opens it on saleyn/egit.
+
+| Branch | Task | Commits | Based on |
+|---|---|---|---|
+| `up/fixes` | 28.6 | 6 | `upstream/main` |
+| `up/commits-index` | 28.7 | 3 | `upstream/main` |
+| `up/packs-refs` | 28.8 | 3 | `upstream/main` |
+| `up/network-options` | 28.9 | 3 | `upstream/main` |
+| `up/push-rejection` | 28.10 | 1 | `up/network-options` |
+
+`mob` merges them in that order, then adds the Mix build and Elixir API,
+the Mob plugin and the fork's own files. Its tree is the one consumers pin
+(`79f67d8`, kept reachable by the `pin/79f67d8` branch), plus `docs/` and
+`.claude/`. After a PR merges upstream, `mob` is rebuilt on the new
+`upstream/main`, without that branch.
+
+Found while cutting the branches, for the tests of 28.9 and 28.10:
+
+- libgit2's local transport (a path or `file://` remote) sends no fetch
+  progress on clone, reports garbage `bytes` in push progress (the
+  packbuilder never counts them), and runs no server hook, so a refused
+  push cannot be produced. Those tests need the HTTP server.
+- upstream's own suite clones from GitHub (`clone_test_` and the tests after
+  it), so it fails when github.com cannot be reached.
+
+Each one:
 
 - builds with the host Makefile, both with `HAVE_FORMAT=1 HAVE_SRCLOC=1` and
   without, as CI does (its default uses the `c_src/fmt` submodule);
