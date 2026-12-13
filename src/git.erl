@@ -45,6 +45,7 @@ git:reflog(Repo, "main")
 -export([add_all/1, add/2, add/3, commit/2, commit/3,
          rev_parse/2, rev_parse/3, rev_list/3]).
 -export([config_get/2, config_set/3, config_delete/2]).
+-export([set_ssl_cert_locations/2]).
 -export([branch_create/2, branch_create/3]).
 -export([branch_rename/3, branch_rename/4,  branch_delete/2]).
 -export([list_branches/1, list_branches/2,  list_index/1, list_index/2]).
@@ -253,6 +254,16 @@ Clone a remote repository to the local path with options.
 
 Options map can include:
 - `credentials` - Credentials for authentication (see credentials types below)
+- `headers` - Extra HTTP headers, a list of binaries `<<"Name: value">>`,
+  e.g. `[<<"Authorization: Bearer ", Token/binary>>]`. libgit2 refuses a
+  malformed header, and one it sets itself (`Host`, `User-Agent`,
+  `Content-Type`...). Badarg if not a list of non-empty binaries.
+- `progress` - `{Pid, Ref}`: while the transfer runs, `Pid` (a local
+  process) receives `{egit_progress, Ref, fetch | push, #{done => N,
+  total => N, bytes => N}}`, at most about every 100 ms and always the last
+  one before the call returns. `Ref` is any term, chosen by the caller.
+  Clone, fetch and pull report `fetch` (objects received), push `push`
+  (objects sent). Badarg if not a tuple of a local pid and a term.
 
 ### Credentials Format
 
@@ -306,6 +317,8 @@ Fetch from given remote with options.
 
 Options map can include:
 - `credentials` - Credentials for authentication (see `clone/3` for format)
+- `headers` - Extra HTTP headers (see `clone/3`)
+- `progress` - Transfer progress messages (see `clone/3`)
 """.
 -spec fetch(repository(), binary()|string(), Options :: map()) -> ok | {error, binary()}.
 fetch(Repo, Remote, Options) -> fetch_nif(Repo, fetch, to_bin(Remote), Options).
@@ -328,6 +341,8 @@ Pull from given remote with options.
 
 Options map can include:
 - `credentials` - Credentials for authentication (see `clone/3` for format)
+- `headers` - Extra HTTP headers (see `clone/3`)
+- `progress` - Transfer progress messages (see `clone/3`)
 """.
 -spec pull(repository(), binary()|string(), Options :: map()) -> ok | {error, binary()}.
 pull(Repo, Remote, Options) -> fetch_nif(Repo, pull, to_bin(Remote), Options).
@@ -357,6 +372,8 @@ Push refs to given remote with options.
 
 Options map can include:
 - `credentials` - Credentials for authentication (see `clone/3` for format)
+- `headers` - Extra HTTP headers (see `clone/3`)
+- `progress` - Transfer progress messages (see `clone/3`)
 """.
 -spec push(repository(), binary()|string(), [binary()|string()], Options :: map()) ->
         ok | {error, binary()}.
@@ -631,6 +648,23 @@ ok
         ok | {error, binary()|atom()}.
 config_delete(Src, Key) ->
   config_delete_nif(Src, to_bin(Key)).
+
+-doc """
+Set the CA certificates used to verify HTTPS remotes, for the whole runtime.
+
+`File` is a bundle of PEM certificates and `Path` a directory holding one
+certificate per file; pass `nil` for the one not used. Replaces the location
+libgit2 was built with.
+
+On Android 14+ the up-to-date system store is the APEX one:
+```
+1> git:set_ssl_cert_locations(nil, "/apex/com.android.conscrypt/cacerts").
+ok
+```
+""".
+-spec set_ssl_cert_locations(binary()|string()|nil, binary()|string()|nil) -> ok.
+set_ssl_cert_locations(File, Path) ->
+  set_ssl_cert_locations_nif(nil_or_bin(File), nil_or_bin(Path)).
 
 -doc """
 Create a branch
@@ -1094,6 +1128,9 @@ stash_drop(Repo, Index) when is_reference(Repo), is_integer(Index) ->
 to_bin(B) when is_binary(B) -> B;
 to_bin(B) when is_list(B)   -> list_to_binary(B).
 
+nil_or_bin(nil) -> nil;
+nil_or_bin(B)   -> to_bin(B).
+
 sign_to_bin(Sig) when is_tuple(Sig), tuple_size(Sig) >= 2 ->
   setelement(2, setelement(1, Sig, to_bin(element(1, Sig))), to_bin(element(2, Sig))).
 
@@ -1107,6 +1144,9 @@ clone_nif(URL, Path, Opts) when is_binary(URL), is_binary(Path), is_map(Opts) ->
   ?NOT_LOADED_ERROR.
 
 open_nif(Path) when is_binary(Path) ->
+  ?NOT_LOADED_ERROR.
+
+set_ssl_cert_locations_nif(_File, _Path) ->
   ?NOT_LOADED_ERROR.
 
 fetch_nif(Repo, _Op) when is_reference(Repo) ->

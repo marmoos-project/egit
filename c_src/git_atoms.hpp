@@ -41,6 +41,7 @@ static ERL_NIF_TERM ATOM_FROM;
 static ERL_NIF_TERM ATOM_FULLNAME;
 static ERL_NIF_TERM ATOM_GLOBAL;
 static ERL_NIF_TERM ATOM_HARD;
+static ERL_NIF_TERM ATOM_HEADERS;
 static ERL_NIF_TERM ATOM_HEADER;
 static ERL_NIF_TERM ATOM_HIGHEST;
 static ERL_NIF_TERM ATOM_IGNORE_SUBMODULES;
@@ -141,6 +142,10 @@ static ERL_NIF_TERM ATOM_SKIP;
 static ERL_NIF_TERM ATOM_OBJECTS;
 static ERL_NIF_TERM ATOM_RECEIVED;
 static ERL_NIF_TERM ATOM_ALLOW_EMPTY;
+static ERL_NIF_TERM ATOM_PROGRESS;
+static ERL_NIF_TERM ATOM_EGIT_PROGRESS;
+static ERL_NIF_TERM ATOM_TOTAL;
+static ERL_NIF_TERM ATOM_BYTES;
 
 inline void init_atoms(ErlNifEnv* env)
 {
@@ -254,6 +259,7 @@ inline void init_atoms(ErlNifEnv* env)
   ATOM_XDG               = enif_make_atom(env, "xdg");
   ATOM_SOFT              = enif_make_atom(env, "soft");
   ATOM_HARD              = enif_make_atom(env, "hard");
+  ATOM_HEADERS           = enif_make_atom(env, "headers");
   ATOM_MIXED             = enif_make_atom(env, "mixed");
   ATOM_BLAME             = enif_make_atom(env, "blame");
   ATOM_DESCRIBE          = enif_make_atom(env, "describe");
@@ -285,4 +291,8 @@ inline void init_atoms(ErlNifEnv* env)
   ATOM_OBJECTS           = enif_make_atom(env, "objects");
   ATOM_RECEIVED          = enif_make_atom(env, "received");
   ATOM_ALLOW_EMPTY       = enif_make_atom(env, "allow_empty");
+  ATOM_PROGRESS          = enif_make_atom(env, "progress");
+  ATOM_EGIT_PROGRESS     = enif_make_atom(env, "egit_progress");
+  ATOM_TOTAL             = enif_make_atom(env, "total");
+  ATOM_BYTES             = enif_make_atom(env, "bytes");
 }
