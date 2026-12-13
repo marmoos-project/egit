@@ -296,6 +296,53 @@ consumer's code.
 While the Mob part still lives in this fork, it is `lib/egit_mob/`, so that
 28.13 moves a directory. The plugin is re-signed after this step.
 
+Done on `mob`:
+
+- `Egit.Network` (`lib/egit/network.ex`): the callbacks `available?/0`,
+  `subscribe/0` (`:ok | {:error, term}`) and `unsubscribe/0`. `Egit.Repo`
+  calls them in place of `Egit.foreground?/0` (removed) and `Mob.Device`.
+  A failed `subscribe/0` leaves the operations on hold, as a missing
+  `Mob.Device` did.
+- `EgitMob.Network` starts **a relay process per subscriber**: `Mob.Device`
+  sends `{:mob_device, :did_become_active}` to the subscribing process
+  itself, and the hook's contract is `{:egit_network, :available}`. The
+  relay subscribes in the caller's place, monitors it, and is killed by
+  `unsubscribe/0`; `Mob.Device` monitors its subscribers and drops the
+  relay's subscription when it dies. On a host the relay's subscribe fails
+  and it exits `{:shutdown, _}`, which logs nothing.
+- **`EgitMob.Application` is egit's `mod:`** in `mix.exs`, rather than a
+  call from `Egit.Application`: a Mix project is one OTP application, so the
+  Mob part can't have its own while it lives here, and this way
+  `Egit.Application` names nothing of Mob. It sets `:network` only when the
+  app has not, sets the APEX CA store, then returns
+  `Egit.Application.start/2`. In egit_mob (28.13) it becomes that package's
+  application callback, and egit's `mod:` goes back to `Egit.Application`.
+- The only Mob name left outside `lib/egit_mob/` is `Egit.path/1`'s
+  deprecated delegate. No consumer calls `Egit.path/1` or
+  `Egit.foreground?/0` (marmoos_app, marmoos_model, marmoos_backend,
+  git_store); git_store's `GitStore.Adapter` doc shows `Egit.path/1` in an
+  example.
+- Tests: `test/egit_network_test.exs` (`async: false`, the hook being
+  application environment), with a test hook. 39 ExUnit tests pass.
+
+**The signature of `3016574` (28.5) was wrong.** It was made in a checkout
+without the submodules: `Sign.sha256!/1` hashes a missing file as empty, so
+all 178 `vendor/` files were signed empty and `c_src/fmt/` was left out (215
+files instead of 794). It verified there, and fails in any checkout with the
+submodules, which is what a Mob build fetches (`submodules: true`). No
+consumer pinned a commit carrying it. Re-signed in `dcfc5ab`. To sign or
+verify:
+
+- Use a checkout with `c_src/fmt`, `vendor/libgit2` and `vendor/mbedtls` at
+  their recorded commits, with nothing untracked or ignored in them
+  (`git submodule status`, `git -C <sub> status --short --ignored`).
+- `MIX_ENV=dev mix mob.plugin.sign`, then check the coverage: 794 files,
+  197 under `c_src/fmt/`, 560 under `vendor/`, and only
+  `priv/mob_plugin.coverage-2` hashed as empty.
+- Verify in a fresh clone with its submodules (`git clone --no-local`, the
+  submodule URLs set to `.git/modules/<path>`), with
+  `MobDev.Plugin.Verify.verify_plugin("<clone>")`.
+
 ### 28.12 `mix.exs` and the Elixir API, upstream
 
 This PR waits on the issue of 28.3, whose text is
