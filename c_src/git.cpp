@@ -47,6 +47,7 @@ namespace std { using namespace fmt; }
 #include "git_rebase.hpp"
 #include "git_stash.hpp"
 #include "git_credentials.hpp"
+#include "git_pack.hpp"
 
 static ERL_NIF_TERM to_monitored_resource(ErlNifEnv* env, git_repository* p)
 {
@@ -402,6 +403,36 @@ static ERL_NIF_TERM commit_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv
     return enif_make_badarg(env);
 
   return lg2_commit(env, repo->get(), bin_to_str(bin));
+}
+
+static ERL_NIF_TERM pack_build_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[])
+{
+  assert(argc == 4);
+
+  GitRepoPtr* repo;
+  if (!enif_get_resource(env, argv[0], GIT_REPO_RESOURCE, (void**)&repo)) [[unlikely]]
+    return enif_make_badarg(env);
+
+  std::string path;
+  if (!term_to_str(env, argv[3], path)) [[unlikely]]
+    return raise_badarg_exception(env, argv[3]);
+
+  return lg2_pack_build(env, repo->get(), argv[1], argv[2], path);
+}
+
+static ERL_NIF_TERM pack_index_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[])
+{
+  assert(argc == 2);
+
+  GitRepoPtr* repo;
+  if (!enif_get_resource(env, argv[0], GIT_REPO_RESOURCE, (void**)&repo)) [[unlikely]]
+    return enif_make_badarg(env);
+
+  std::string path;
+  if (!term_to_str(env, argv[1], path)) [[unlikely]]
+    return raise_badarg_exception(env, argv[1]);
+
+  return lg2_pack_index(env, repo->get(), path);
 }
 
 static ERL_NIF_TERM push_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[])
@@ -987,6 +1018,10 @@ static ErlNifFunc git_funcs[] =
 
   // Commit operations - filesystem I/O to write objects
   {"commit_nif",        2, commit_nif,        ERL_NIF_DIRTY_JOB_IO_BOUND},
+
+  // Packs and references without a git server
+  {"pack_build_nif",    4, pack_build_nif,    ERL_NIF_DIRTY_JOB_IO_BOUND},
+  {"pack_index_nif",    2, pack_index_nif,    ERL_NIF_DIRTY_JOB_IO_BOUND},
 
   // Commit lookup - reads object database from filesystem
   {"commit_lookup_nif", 3, commit_lookup_nif, ERL_NIF_DIRTY_JOB_IO_BOUND},
