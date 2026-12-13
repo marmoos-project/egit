@@ -5,3 +5,7 @@
 /priv/*.so
 /_build
 /doc
+/tmp
+/deps
+/.vscode
+/build
