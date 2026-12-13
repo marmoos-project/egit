@@ -126,8 +126,9 @@ The tests are `owner_exit_test` and `owner_exit_under_load_test`. On
 the fix, both return `{error, closed}`.
 
 The issue and PR texts are in
-[upstream/repo-release.md](upstream/repo-release.md) (not yet opened). The
-issue goes first, so the maintainer can pick a different fix (not
+[upstream/repo-release.md](upstream/repo-release.md). The issue is
+[saleyn/egit#14](https://github.com/saleyn/egit/issues/14), the PR
+[saleyn/egit#15](https://github.com/saleyn/egit/pull/15). The issue goes first, so the maintainer can pick a different fix (not
 monitoring at all is the alternative the PR offers).
 
 saleyn/egit#12 (the Elixir layer) refers to this bug as "a separate issue":

@@ -70,7 +70,7 @@ I have a fix with tests, in a pull request that follows.
 
 **Title:** Close a repository when its owner exits, without releasing it twice
 
-Fixes #N (the issue above).
+Fixes #14.
 
 This keeps the intent of the monitor, closing the repository when the
 process that opened it exits, without the second release.
@@ -133,5 +133,5 @@ that way.
 
 ---
 
-Once open, their URLs go in docs/upstream.md §3, "28.5 The repository
-handle is released twice".
+Opened as [saleyn/egit#14](https://github.com/saleyn/egit/issues/14) (the
+issue) and [saleyn/egit#15](https://github.com/saleyn/egit/pull/15) (the PR).
