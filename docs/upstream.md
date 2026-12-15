@@ -288,7 +288,9 @@ The fork returns `{error, {rejected, [{Ref, Reason}], Messages}}`, with the
 server's `remote:` lines as `Messages`.
 
 The PR is prepared in the default form; the text is
-[upstream/push-rejection.md](upstream/push-rejection.md), not opened yet. If
+[upstream/push-rejection.md](upstream/push-rejection.md), opened as
+[saleyn/egit#20](https://github.com/saleyn/egit/pull/20) on 2026-12-15. #11
+being closed without an answer, the PR itself asks which form to take. If
 upstream prefers opt-in, the result goes behind an option of `push/4`, for
 instance `report_rejections => true`, and git_store's push then passes it (its
 own task, in the global plan).
