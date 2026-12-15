@@ -165,7 +165,8 @@ The branch ends with a commit of four eunit tests (index, cherry-pick,
 `reset/3`, loading without the library). All four fail on `upstream/main`
 and pass on the branch, which `mob` merges. The PR text is
 [upstream/fixes.md](upstream/fixes.md), opened as
-[saleyn/egit#16](https://github.com/saleyn/egit/pull/16).
+[saleyn/egit#16](https://github.com/saleyn/egit/pull/16), merged on
+2026-12-15.
 
 Found while writing them: `add/2` skips a conflicted file
 (`visit_matched_cb` adds only `GIT_STATUS_WT_MODIFIED` or `WT_NEW`), so a
@@ -184,10 +185,19 @@ conflict cannot be resolved through egit. The test resolves it with
 The branch ends with a commit of four eunit tests, ported from the ExUnit
 ones; `mob` merges it. The PR text is
 [upstream/commits-index.md](upstream/commits-index.md), opened as
-[saleyn/egit#17](https://github.com/saleyn/egit/pull/17). Its
-new `index_add_gitlink_nif` still looks up the repository without
-`RepoRef`: whichever of it and 28.5's PR merges second converts it (on
-`mob` it is already).
+[saleyn/egit#17](https://github.com/saleyn/egit/pull/17). Approved on
+2026-12-15, then rebased on #16 and #19. The review and the rebase changed
+`index_add_gitlink/3`, and `mob` has none of it yet:
+
+- a path that collides with index entries is refused;
+- the index is read again before it is changed, as #16 does for the other
+  writers.
+
+#16 and #19 both defined the tests' `local_repo/1`, `commit_file/5` and
+`sh/2`. They merged without a conflict, and `make test` no longer compiled
+on `upstream/main`. The commit that removes the second set (`47da3de`) is
+the first of both #17 and #18. So a clean merge of two PRs proves nothing:
+run `make test` on the merged tree.
 
 ### 28.8 Packs, refs and worktrees
 
@@ -202,7 +212,11 @@ github.com.
 The branch ends with a commit of five eunit tests, ported from the ExUnit
 ones; `mob` merges it. The PR text is
 [upstream/packs-refs.md](upstream/packs-refs.md), opened as
-[saleyn/egit#18](https://github.com/saleyn/egit/pull/18).
+[saleyn/egit#18](https://github.com/saleyn/egit/pull/18). Approved on
+2026-12-15, then rebased on #16 and #19. The review's changes (refs only
+under `refs/`, full 40-character ids, `badarg` on a single id in place of a
+list) are not on `mob` yet. #17 and #18 merge with each other without a
+conflict, and the tests pass on the result.
 
 To run upstream's CI job locally: clone the branch (not `git archive`: with
 g++ 12 the Makefile runs `git submodule update` for fmt), fill `c_src/fmt`
@@ -228,7 +242,8 @@ callback.
 
 Done on `up/network-options`, merged into `mob`; the PR text is
 [upstream/network-options.md](upstream/network-options.md), opened as
-[saleyn/egit#19](https://github.com/saleyn/egit/pull/19).
+[saleyn/egit#19](https://github.com/saleyn/egit/pull/19), merged on
+2026-12-15.
 
 - The server is `test/git_http_server.erl`, a module of its own rather than
   test code in `src/git.erl`: rebar3 compiles `test/` for eunit only. It
