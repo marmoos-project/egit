@@ -185,8 +185,8 @@ conflict cannot be resolved through egit. The test resolves it with
 The branch ends with a commit of four eunit tests, ported from the ExUnit
 ones; `mob` merges it. The PR text is
 [upstream/commits-index.md](upstream/commits-index.md), opened as
-[saleyn/egit#17](https://github.com/saleyn/egit/pull/17). Approved on
-2026-12-15, then rebased on #16 and #19. The review and the rebase changed
+[saleyn/egit#17](https://github.com/saleyn/egit/pull/17), rebased on #16
+and #19, merged on 2026-12-15. The review and the rebase changed
 `index_add_gitlink/3`, and `mob` has none of it yet:
 
 - a path that collides with index entries is refused;
@@ -212,11 +212,14 @@ github.com.
 The branch ends with a commit of five eunit tests, ported from the ExUnit
 ones; `mob` merges it. The PR text is
 [upstream/packs-refs.md](upstream/packs-refs.md), opened as
-[saleyn/egit#18](https://github.com/saleyn/egit/pull/18). Approved on
-2026-12-15, then rebased on #16 and #19. The review's changes (refs only
-under `refs/`, full 40-character ids, `badarg` on a single id in place of a
-list) are not on `mob` yet. #17 and #18 merge with each other without a
-conflict, and the tests pass on the result.
+[saleyn/egit#18](https://github.com/saleyn/egit/pull/18), rebased on #16
+and #19, merged on 2026-12-15. The review's changes (refs only under
+`refs/`, full 40-character ids, `badarg` on a single id in place of a list)
+are not on `mob` yet. With #17 and #18 both in (`1cf619a`), `make check` and
+`make test` pass on `upstream/main`, and its CI is green.
+
+Offered in the review, for a later PR: a `pack_build` that streams the pack
+to its file (`git_packbuilder_foreach`) instead of holding it in memory.
 
 To run upstream's CI job locally: clone the branch (not `git archive`: with
 g++ 12 the Makefile runs `git submodule update` for fmt), fill `c_src/fmt`
@@ -273,7 +276,12 @@ Done on `up/network-options`, merged into `mob`; the PR text is
 
 This PR waits on the issue of 28.2, whose text is
 [upstream/push-refusal.md](upstream/push-refusal.md), opened as
-[saleyn/egit#11](https://github.com/saleyn/egit/issues/11).
+[saleyn/egit#11](https://github.com/saleyn/egit/issues/11). It was closed as
+completed on 2026-12-15, right after #18 merged, with no comment. The form
+(default or opt-in) is therefore not settled, and `upstream/main` (`1cf619a`)
+does not install `push_update_reference`: a refused push still returns `ok`
+there.
+
 Today a refused ref is `ok`: libgit2 reports it through
 `push_update_reference`, which egit does not install.
 The fork returns `{error, {rejected, [{Ref, Reason}], Messages}}`, with the
