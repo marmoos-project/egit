@@ -390,7 +390,9 @@ verify:
 welcome, with the process layer in Erlang if possible, and the Elixir module
 named `Git`. Both were decided on 2026-12-15. The branch is `up/mix-elixir`,
 three commits on `upstream/main` (`1cf619a`); the PR text is
-[upstream/git-repo.md](upstream/git-repo.md), not opened yet.
+[upstream/git-repo.md](upstream/git-repo.md), opened as
+[saleyn/egit#21](https://github.com/saleyn/egit/pull/21) on 2026-12-15, its CI
+green on OTP 27, 28 and 29, and on Elixir 1.17 and the latest.
 
 | Here, on `mob` | Upstream |
 |---|---|

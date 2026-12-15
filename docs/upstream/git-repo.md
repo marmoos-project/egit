@@ -95,4 +95,4 @@ job on Elixir 1.17 and the latest.
 
 ---
 
-Not opened yet.
+Opened as [saleyn/egit#21](https://github.com/saleyn/egit/pull/21).
