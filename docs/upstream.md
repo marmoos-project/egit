@@ -70,7 +70,7 @@ pushed here. The user opens it on saleyn/egit.
 | `up/commits-index` | 28.7 | 3 | `upstream/main` |
 | `up/packs-refs` | 28.8 | 3 | `upstream/main` |
 | `up/network-options` | 28.9 | 6 | `upstream/main` |
-| `up/push-rejection` | 28.10 | 1 | `up/network-options` |
+| `up/push-rejection` | 28.10 | 2 | `upstream/main` |
 
 `mob` merges them in that order, then adds the Mix build and Elixir API,
 the Mob plugin and the fork's own files. Its tree is the one consumers pin
@@ -287,11 +287,21 @@ Today a refused ref is `ok`: libgit2 reports it through
 The fork returns `{error, {rejected, [{Ref, Reason}], Messages}}`, with the
 server's `remote:` lines as `Messages`.
 
-- If upstream takes that as the default, the PR is the fork's
-  `PushReport`.
-- Otherwise the result is opt-in, for instance `report_rejections => true`
-  in the options map. git_store's push then passes it (its own task, in the
-  global plan).
+The PR is prepared in the default form; the text is
+[upstream/push-rejection.md](upstream/push-rejection.md), not opened yet. If
+upstream prefers opt-in, the result goes behind an option of `push/4`, for
+instance `report_rejections => true`, and git_store's push then passes it (its
+own task, in the global plan).
+
+`up/push-rejection` is rebased on `upstream/main` (`1cf619a`), with three eunit
+tests over #19's HTTP server. They fail on `upstream/main` and pass on the
+branch, on OTP 29 and in the `erlang:27` image. Found while writing them:
+
+- libgit2 itself refuses a non-fast-forward without force, as
+  `{error, Binary}`. The server only refuses one that is forced
+  (`receive.denyNonFastForwards`), as `rejected`.
+- The `erlang:*` image has no git identity. Set `user.name` and `user.email`
+  globally, as the CI workflow does, or 25 tests fail.
 
 ## 4. The Elixir API and the Mix build
 
