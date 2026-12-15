@@ -71,6 +71,7 @@ pushed here. The user opens it on saleyn/egit.
 | `up/packs-refs` | 28.8 | 3 | `upstream/main` |
 | `up/network-options` | 28.9 | 6 | `upstream/main` |
 | `up/push-rejection` | 28.10 | 2 | `upstream/main` |
+| `up/mix-elixir` | 28.12 | 3 | `upstream/main` |
 
 `mob` merges them in that order, then adds the Mix build and Elixir API,
 the Mob plugin and the fork's own files. Its tree is the one consumers pin
@@ -382,33 +383,57 @@ verify:
   submodule URLs set to `.git/modules/<path>`), with
   `MobDev.Plugin.Verify.verify_plugin("<clone>")`.
 
-### 28.12 `mix.exs` and the Elixir API, upstream
+### 28.12 The process layer in Erlang, the Mix build and `Git`, upstream
 
-This PR waits on the issue of 28.3, whose text is
-[upstream/elixir-api.md](upstream/elixir-api.md), opened as
-[saleyn/egit#12](https://github.com/saleyn/egit/issues/12).
+[saleyn/egit#12](https://github.com/saleyn/egit/issues/12) (text:
+[upstream/elixir-api.md](upstream/elixir-api.md)) was answered on 2026-12-14:
+welcome, with the process layer in Erlang if possible, and the Elixir module
+named `Git`. Both were decided on 2026-12-15. The branch is `up/mix-elixir`,
+three commits on `upstream/main` (`1cf619a`); the PR text is
+[upstream/git-repo.md](upstream/git-repo.md), not opened yet.
 
-- `mix.exs` reads its version from `src/egit.app.src`.
-- Its `:egit_nif` compiler runs `make -C c_src`, as rebar3's `pre_hooks`
-  does.
-- `config :egit, host_nif: true | :test | false`, with `EGIT_HOST_NIF`
-  overriding it when set (`1`, `test`, `0`):
-  - `true`, the default, builds into `priv/`;
-  - `:test` builds in a test build only, into `native/`, as the fork does
-    today;
-  - `false` never builds.
-- `on_load` looks in `priv/`, then in `native/`.
-- `lib/egit.ex` and `lib/egit/repo.ex`, plus `lib/egit/application.ex`
-  without the CA store, and their ExUnit tests (the `local operations`,
-  `network operations`, `forced push` and `classify/1` groups).
-- A `mix test` job added to the CI workflow.
-- Before the PR: check that Mix has loaded the root project's config when it
-  compiles egit as a dependency. If it has not, only the environment
-  variable is documented.
+| Here, on `mob` | Upstream |
+|---|---|
+| `Egit.Repo` (GenServer) | `git_repo` (`src/git_repo.erl`, gen_server and API) |
+| `Egit.Application`, `Registry`, `DynamicSupervisor` | `egit_app`, `egit_sup`, `git_repo_reg` |
+| `Egit` | `Git` (`lib/git.ex`), a thin module over `git_repo` |
+| `Egit.workdir/1` | `Git.path/1`, absolute |
+| `Egit.Network`: `available?/0`, `subscribe/0`, `unsubscribe/0` | `git_network`: `available/0`, `await/0` |
 
-The fork's default then becomes `true`, matching upstream. The app sets
-`:test`, the backend takes the default, and marmoos_os sets `false`, each in
-its own task of the global plan.
+The messages `{:egit, repo, {op, :ok | :deferred | {:error, reason}}}` and the
+results of `run` do not change. What does:
+
+- **A network operation runs in a process of its own**, with its own handle:
+  `run` no longer waits for a fetch. A repository's network operations still
+  run one at a time, in order.
+- **`git_network:await/0` replaces the subscription.** It blocks, in the
+  operation's process, until the network is back. mob_egit's relay process goes
+  away, and the one-second wait before the retry moves into its `await/0`.
+- **Operations asked for while one is on hold are told `:deferred` at once.**
+  git_store waits for a report without a timeout, so it must get one.
+- **Cloning into a path that is open returns `{:error, :already_open}`.** On
+  `mob` it returns the open repository, and no `clone` message ever comes.
+- **A refused push** comes out as `{:git, {:rejected, refs, messages}}` until
+  #20 and this are both merged: the second one adds the
+  `{:rejected, refs, messages}` reason. `mob` must not take one without it.
+
+The Mix build:
+
+- Mix loads the root project's config before it compiles a dependency (checked
+  with Elixir 1.20, in every environment), so `config :egit, host_nif:` works.
+  `EGIT_HOST_NIF` (`1`, `test`, `0`) overrides it.
+- `true`, the default, builds into `priv/`; `:test` into `native/`, in a test
+  build only; `false` never builds. When `mob` takes this, the app sets
+  `:test`, the backend takes the default, and marmoos_os sets `false`, each in
+  its own task of the global plan.
+
+Found on the way, none of it fixed here:
+
+- `git:pull` does not merge: in the NIF it is a fetch with another reflog
+  message. `Egit.pull/3`'s doc says "fetches and merges", wrongly.
+- `git:merge/2` takes a commit id, not a branch name as its doc says, and its
+  fast-forward moves the branch without updating the working tree.
+- `git:remote_add/3` refuses a string URL that its spec accepts.
 
 ## 5. Mob support
 
