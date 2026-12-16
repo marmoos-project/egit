@@ -432,8 +432,9 @@ The Mix build:
 The Hex package doesn't hold the Mix build: rebar3_hex reads `files` and
 `build_tools` from `src/egit.app.src`, which sets neither. The branch
 `up/hex-package` adds them; the PR text is
-[upstream/hex-package.md](upstream/hex-package.md). It has to be merged before
-0.4.0 is released, or else it needs a version of its own.
+[upstream/hex-package.md](upstream/hex-package.md), opened as
+[saleyn/egit#22](https://github.com/saleyn/egit/pull/22) on 2026-12-16. It has
+to be merged before 0.4.0 is released, or else it needs a version of its own.
 
 Found on the way, none of it fixed here:
 

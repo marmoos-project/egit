@@ -1,7 +1,7 @@
 # PR for saleyn/egit: the Mix build in the Hex package
 
 Fork-only (28.12, [docs/upstream.md](../upstream.md) §4, "28.12"). The text
-between the rules is the pull request to open on saleyn/egit from
+between the rules is the pull request opened on saleyn/egit from
 `up/hex-package`, title first. The branch is one commit on `upstream/main`
 (`ac42828`).
 
@@ -65,3 +65,5 @@ There is no new test in the suite, since only the package changes. `rebar3 eunit
 - in a rebar3 project, which compiles it and loads the NIF.
 
 ---
+
+Opened as [saleyn/egit#22](https://github.com/saleyn/egit/pull/22).
