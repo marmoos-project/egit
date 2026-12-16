@@ -66,4 +66,5 @@ There is no new test in the suite, since only the package changes. `rebar3 eunit
 
 ---
 
-Opened as [saleyn/egit#22](https://github.com/saleyn/egit/pull/22).
+Opened as [saleyn/egit#22](https://github.com/saleyn/egit/pull/22), merged on
+2026-12-16 (`6966267`).

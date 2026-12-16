@@ -429,12 +429,15 @@ The Mix build:
   `:test`, the backend takes the default, and marmoos_os sets `false`, each in
   its own task of the global plan.
 
-The Hex package doesn't hold the Mix build: rebar3_hex reads `files` and
-`build_tools` from `src/egit.app.src`, which sets neither. The branch
-`up/hex-package` adds them; the PR text is
+The Hex package holds the Mix build too: rebar3_hex reads `files` and
+`build_tools` from `src/egit.app.src`, and Mix takes `mix` from `build_tools`
+over `rebar3`. The branch is `up/hex-package`; the PR text is
 [upstream/hex-package.md](upstream/hex-package.md), opened as
-[saleyn/egit#22](https://github.com/saleyn/egit/pull/22) on 2026-12-16. It has
-to be merged before 0.4.0 is released, or else it needs a version of its own.
+[saleyn/egit#22](https://github.com/saleyn/egit/pull/22), merged on 2026-12-16
+(`6966267`), its CI green. Upstream's release of 0.4.0 to Hex still waits for an
+approval: the run to approve is the one for `6966267`. Two older runs wait too:
+`ac42828`, which would release 0.4.0 without the Mix build in its package, and
+`2a152fc`, for 0.3.1.
 
 Found on the way, none of it fixed here:
 
