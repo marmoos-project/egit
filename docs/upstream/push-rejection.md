@@ -66,4 +66,5 @@ runs no server hooks. All three fail without the change.
 
 ---
 
-Opened as [saleyn/egit#20](https://github.com/saleyn/egit/pull/20).
+Opened as [saleyn/egit#20](https://github.com/saleyn/egit/pull/20), merged on
+2026-12-16.

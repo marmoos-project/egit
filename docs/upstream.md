@@ -276,30 +276,27 @@ Done on `up/network-options`, merged into `mob`; the PR text is
 
 ### 28.10 A refused push
 
-This PR waits on the issue of 28.2, whose text is
-[upstream/push-refusal.md](upstream/push-refusal.md), opened as
-[saleyn/egit#11](https://github.com/saleyn/egit/issues/11). It was closed as
-completed on 2026-12-15, right after #18 merged, with no comment. The form
-(default or opt-in) is therefore not settled, and `upstream/main` (`1cf619a`)
-does not install `push_update_reference`: a refused push still returns `ok`
-there.
+[saleyn/egit#20](https://github.com/saleyn/egit/pull/20) (text:
+[upstream/push-rejection.md](upstream/push-rejection.md)) was merged on
+2026-12-16 (`ac42828`). The form is settled: **a refused push is an error by
+default**, with no option, and the version goes to 0.4.0 for it. The issue of
+28.2, [saleyn/egit#11](https://github.com/saleyn/egit/issues/11) (text:
+[upstream/push-refusal.md](upstream/push-refusal.md)), had been closed without
+an answer.
 
-Today a refused ref is `ok`: libgit2 reports it through
-`push_update_reference`, which egit does not install.
-The fork returns `{error, {rejected, [{Ref, Reason}], Messages}}`, with the
-server's `remote:` lines as `Messages`.
+Before, a refused ref was `ok`: libgit2 reports it through
+`push_update_reference`, which egit did not install. `push/1..4` now return
+`{error, {rejected, [{Ref, Reason}], Messages}}`, with the server's `remote:`
+lines as `Messages`: the result `mob` already had, so the consumers have
+nothing to adapt. The review changed three things:
 
-The PR is prepared in the default form; the text is
-[upstream/push-rejection.md](upstream/push-rejection.md), opened as
-[saleyn/egit#20](https://github.com/saleyn/egit/pull/20) on 2026-12-15. #11
-being closed without an answer, the PR itself asks which form to take. If
-upstream prefers opt-in, the result goes behind an option of `push/4`, for
-instance `report_rejections => true`, and git_store's push then passes it (its
-own task, in the global plan).
+- `git_repo` reports a refused push as `{rejected, Refs, Messages}`, not inside
+  `{git, _}`.
+- `Messages` keeps the last 64 KB of what the server prints. `mob` has no limit.
+- The README says which refs the server accepted: those of the push minus the
+  refused ones.
 
-`up/push-rejection` is rebased on `upstream/main` (`1cf619a`), with three eunit
-tests over #19's HTTP server. They fail on `upstream/main` and pass on the
-branch, on OTP 29 and in the `erlang:27` image. Found while writing them:
+The tests run over #19's HTTP server. Found while writing them:
 
 - libgit2 itself refuses a non-fast-forward without force, as
   `{error, Binary}`. The server only refuses one that is forced
@@ -420,8 +417,7 @@ results of `run` do not change. What does:
   git_store waits for a report without a timeout, so it must get one.
 - **Cloning into a path that is open returns `{:error, :already_open}`.** On
   `mob` it returns the open repository, and no `clone` message ever comes.
-- **A refused push** comes out as `{:rejected, refs, messages}` once #20 is
-  merged: it adds that reason to `git_repo`. Until then it is `ok`.
+- **A refused push** comes out as `{:rejected, refs, messages}`, since #20.
 
 The Mix build:
 
@@ -434,11 +430,10 @@ The Mix build:
   its own task of the global plan.
 
 The Hex package doesn't hold the Mix build: rebar3_hex reads `files` and
-`build_tools` from `src/egit.app.src`, which sets neither. The comment
-proposing it, with the release ecto_git waits for, is
-[upstream/hex-release.md](upstream/hex-release.md). The branch is
-`up/hex-package`, its PR text [upstream/hex-package.md](upstream/hex-package.md),
-to open once the comment is answered.
+`build_tools` from `src/egit.app.src`, which sets neither. The branch
+`up/hex-package` adds them; the PR text is
+[upstream/hex-package.md](upstream/hex-package.md). It has to be merged before
+0.4.0 is released, or else it needs a version of its own.
 
 Found on the way, none of it fixed here:
 
