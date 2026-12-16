@@ -95,4 +95,5 @@ job on Elixir 1.17 and the latest.
 
 ---
 
-Opened as [saleyn/egit#21](https://github.com/saleyn/egit/pull/21).
+Opened as [saleyn/egit#21](https://github.com/saleyn/egit/pull/21), merged on
+2026-12-15.

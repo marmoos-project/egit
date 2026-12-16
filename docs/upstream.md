@@ -72,6 +72,7 @@ pushed here. The user opens it on saleyn/egit.
 | `up/network-options` | 28.9 | 6 | `upstream/main` |
 | `up/push-rejection` | 28.10 | 2 | `upstream/main` |
 | `up/mix-elixir` | 28.12 | 3 | `upstream/main` |
+| `up/hex-package` | 28.12 | 1 | `upstream/main` |
 
 `mob` merges them in that order, then adds the Mix build and Elixir API,
 the Mob plugin and the fork's own files. Its tree is the one consumers pin
@@ -391,8 +392,9 @@ welcome, with the process layer in Erlang if possible, and the Elixir module
 named `Git`. Both were decided on 2026-12-15. The branch is `up/mix-elixir`,
 three commits on `upstream/main` (`1cf619a`); the PR text is
 [upstream/git-repo.md](upstream/git-repo.md), opened as
-[saleyn/egit#21](https://github.com/saleyn/egit/pull/21) on 2026-12-15, its CI
-green on OTP 27, 28 and 29, and on Elixir 1.17 and the latest.
+[saleyn/egit#21](https://github.com/saleyn/egit/pull/21), merged on 2026-12-15
+(`2a152fc`), its CI green on OTP 27, 28 and 29, and on Elixir 1.17 and the
+latest.
 
 | Here, on `mob` | Upstream |
 |---|---|
@@ -405,6 +407,9 @@ green on OTP 27, 28 and 29, and on Elixir 1.17 and the latest.
 The messages `{:egit, repo, {op, :ok | :deferred | {:error, reason}}}` and the
 results of `run` do not change. What does:
 
+- **`run` refuses `clone`, `fetch`, `pull` and `push`**, with
+  `{:error, :network_operation}`: added in the review, since they would block
+  the repository's process. Call the functions of the same name.
 - **A network operation runs in a process of its own**, with its own handle:
   `run` no longer waits for a fetch. A repository's network operations still
   run one at a time, in order.
@@ -415,9 +420,8 @@ results of `run` do not change. What does:
   git_store waits for a report without a timeout, so it must get one.
 - **Cloning into a path that is open returns `{:error, :already_open}`.** On
   `mob` it returns the open repository, and no `clone` message ever comes.
-- **A refused push** comes out as `{:git, {:rejected, refs, messages}}` until
-  #20 and this are both merged: the second one adds the
-  `{:rejected, refs, messages}` reason. `mob` must not take one without it.
+- **A refused push** comes out as `{:rejected, refs, messages}` once #20 is
+  merged: it adds that reason to `git_repo`. Until then it is `ok`.
 
 The Mix build:
 
@@ -428,6 +432,13 @@ The Mix build:
   build only; `false` never builds. When `mob` takes this, the app sets
   `:test`, the backend takes the default, and marmoos_os sets `false`, each in
   its own task of the global plan.
+
+The Hex package doesn't hold the Mix build: rebar3_hex reads `files` and
+`build_tools` from `src/egit.app.src`, which sets neither. The comment
+proposing it, with the release ecto_git waits for, is
+[upstream/hex-release.md](upstream/hex-release.md). The branch is
+`up/hex-package`, its PR text [upstream/hex-package.md](upstream/hex-package.md),
+to open once the comment is answered.
 
 Found on the way, none of it fixed here:
 
